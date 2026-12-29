@@ -388,11 +388,10 @@ def ambil_bc(co_id):
         return jsonify(co=tampil(r), sales=db.master('sales'), berubah=[] if pertama else berubah)
 
 
-@app.post('/api/so')
 @app.post('/api/co/<int:co_id>/so')
-def lewat_so(co_id=None):
+def lewat_so(co_id):
     no_so = re.sub(r'[^A-Z0-9]', '', str((request.get_json(silent=True) or {}).get('no_so', '')).upper())
-    r = ambil(co_id) if co_id else None
+    r = ambil(co_id)
     if not no_so:
         raise Tolak('Isi No. SO', 'no_so')
     try:
@@ -401,8 +400,8 @@ def lewat_so(co_id=None):
         raise Tolak('Business Central belum bisa dihubungi. Coba lagi.', 'no_so', 502) from None
     if not hasil:
         raise Tolak(f'{no_so} tidak ada di Business Central', 'no_so', 404)
-    r, berubah, baru = masukkan(r['pdf'] if r else None, hasil[0], no_so, r)
-    return jsonify(id=r['id'], no_co=r['isi']['no_co'], baru=baru, berubah=berubah, **({'co': tampil(r), 'sales': db.master('sales')} if co_id else {}))
+    r, berubah, baru = masukkan(r['pdf'], hasil[0], no_so, r)
+    return jsonify(id=r['id'], no_co=r['isi']['no_co'], baru=baru, berubah=berubah, co=tampil(r), sales=db.master('sales'))
 
 
 @app.get('/co/<int:co_id>')
