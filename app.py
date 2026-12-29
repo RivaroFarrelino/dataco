@@ -165,7 +165,7 @@ def keluar():
 
 @app.get('/')
 def beranda():
-    return render_template('beranda.html', halaman='upload')
+    return render_template('beranda.html', halaman='upload', baris=db.semua('SELECT id, no_co, no_so, pihak FROM co ORDER BY diubah DESC, id DESC LIMIT 8'))
 
 
 @app.get('/co')
