@@ -24,8 +24,11 @@ TABEL = [
         dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, diubah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         diubah_oleh VARCHAR(100) NOT NULL DEFAULT '', UNIQUE KEY nomor (spk_tahun, spk_bulan, spk_kode, spk_urut), KEY diubah (diubah), KEY no_so (no_so)) CHARACTER SET utf8mb4''',
     '''CREATE TABLE IF NOT EXISTS berkas (
-        co_id INT PRIMARY KEY, nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL, drive VARCHAR(100) NULL,
-        diunggah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT berkas_co FOREIGN KEY (co_id) REFERENCES co (id) ON DELETE CASCADE) CHARACTER SET utf8mb4'''
+        co_id INT PRIMARY KEY, nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL, drive VARCHAR(100) NULL, drive_nama VARCHAR(400) NULL,
+        diunggah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT berkas_co FOREIGN KEY (co_id) REFERENCES co (id) ON DELETE CASCADE) CHARACTER SET utf8mb4''',
+    '''CREATE TABLE IF NOT EXISTS nomor (
+        tahun SMALLINT NOT NULL, bulan TINYINT NOT NULL, kode VARCHAR(12) NOT NULL, urut INT NOT NULL, kunci VARCHAR(80) NOT NULL,
+        dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (tahun, bulan, kode, urut), KEY kunci (kunci)) CHARACTER SET utf8mb4'''
 ]
 JBV = {'perusahaan': 'PT. Jaira Bracha Victorino',
        'kedudukan': 'Wisma Kodel Lantai 9 Jalan H.R. Rasuna Said No. 9 Setia Budi Setiabudi Kota Adm. Jakarta Selatan DKI Jakarta 12910',
@@ -55,7 +58,11 @@ AWAL = {
         {'nama': 'Setelah pemasangan', 'kata': 'retensi, setelah pemasangan, setelah selesai pemasangan, setelah terpasang, setelah instalasi', 'id': 'setelah selesai pemasangan', 'en': 'upon installation of the goods'},
         {'nama': 'Barang tiba', 'kata': 'setelah barang tiba, setelah barang sampai, setelah barang dikirim, setelah pengiriman', 'id': 'setelah barang tiba di lokasi', 'en': 'after goods arrived at site'},
         {'nama': 'Shopdrawing', 'kata': 'setelah shopdrawing, setelah shop drawing', 'id': 'setelah shopdrawing disetujui', 'en': 'after shopdrawing is approved'},
-        {'nama': 'Serah terima', 'kata': 'setelah serah terima, setelah bast, saat serah terima, saat bast', 'id': 'setelah serah terima pekerjaan', 'en': 'after the handover of work'}]
+        {'nama': 'Serah terima', 'kata': 'setelah serah terima, setelah bast, saat serah terima, saat bast', 'id': 'setelah serah terima pekerjaan', 'en': 'after the handover of work'}],
+    'pola': [{'nama': 'Full Payment', 'persen': [100]}, {'nama': '50/50', 'persen': [50, 50]}, {'nama': '75/25', 'persen': [75, 25]}, {'nama': '95/5', 'persen': [95, 5]},
+             {'nama': '50/45/5', 'persen': [50, 45, 5]}, {'nama': '30/20/50', 'persen': [30, 20, 50]}],
+    'jabatan': [{'nama': n, 'en': e} for n, e in (('Direktur', 'Director'), ('Direktur Utama', 'President Director'), ('Komisaris', 'Commissioner'),
+                ('Kuasa Direksi', 'Authorized Representative'), ('General Manager', 'General Manager'), ('Project Manager', 'Project Manager'), ('Pemilik', 'Owner'))]
 }
 
 
@@ -111,6 +118,21 @@ def naikkan(c):
     if not c.fetchone()['n']:
         c.execute('ALTER TABLE berkas ADD drive VARCHAR(100) NULL AFTER data')
         log.info('kolom drive ditambahkan')
+    c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'berkas' AND column_name = 'drive_nama'")
+    if not c.fetchone()['n']:
+        c.execute('ALTER TABLE berkas ADD drive_nama VARCHAR(400) NULL AFTER drive')
+        log.info('kolom drive_nama ditambahkan')
+    c.execute('INSERT IGNORE INTO nomor (tahun, bulan, kode, urut, kunci) SELECT spk_tahun, spk_bulan, spk_kode, spk_urut, kunci FROM co WHERE spk_urut IS NOT NULL')
+    c.execute('SELECT id, isi, dasar, pdf FROM co WHERE spk_urut IS NULL AND pdf IS NOT NULL AND so IS NOT NULL')
+    for r in c.fetchall():
+        isi, dasar, pdf = (json.loads(r[k]) for k in ('isi', 'dasar', 'pdf'))
+        if pdf.get('nilai') and dasar.get('nilai') != pdf['nilai']:
+            if isi.get('nilai') == dasar.get('nilai'):
+                isi['nilai'] = pdf['nilai']
+            dasar['nilai'] = pdf['nilai']
+            c.execute('UPDATE co SET isi = %s, dasar = %s, nilai = %s, diubah = diubah WHERE id = %s',
+                      (json.dumps(isi, ensure_ascii=False), json.dumps(dasar, ensure_ascii=False), isi['nilai'], r['id']))
+            log.info('nilai co %d mengikuti CO', r['id'])
     c.execute("SELECT data FROM master WHERE jenis = 'perusahaan' AND aktif = 1 ORDER BY utama DESC, id LIMIT 1")
     lama = c.fetchone()
     if lama:
