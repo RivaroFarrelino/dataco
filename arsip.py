@@ -48,17 +48,17 @@ def putaran():
                 return 5
             while gagal < 2:
                 lewati = [k for k, t in _tunda.items() if t > time.time()] or [0]
-                c.execute(f"SELECT b.co_id, b.nama, b.hash, b.data, c.no_co, c.pdf FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.drive_nama IS NULL AND c.no_co LIKE 'JBV/%%' "
+                c.execute(f"SELECT b.co_id, b.nama, b.hash, b.data, c.no_so, c.no_co, c.pdf FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.drive_nama IS NULL AND c.no_co LIKE 'JBV/%%' "
                           f"AND b.co_id NOT IN ({', '.join(['%s'] * len(lewati))}) ORDER BY b.co_id LIMIT 1", lewati)
                 b = c.fetchone()
                 if not b:
                     break
                 mulai = time.monotonic()
-                nama = co.nama_arsip(b['no_co'], b['nama'], json.loads(b['pdf']) if b['pdf'] else {})
+                nama = co.nama_arsip(b['no_so'], b['no_co'], b['nama'], json.loads(b['pdf']) if b['pdf'] else {})
                 try:
                     drive = kirim(nama, b['hash'], b['data'])
-                    c.execute('UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive = %s, b.drive_nama = IF(c.no_co = %s, %s, NULL) WHERE b.co_id = %s AND b.hash = %s',
-                              (drive, b['no_co'], nama, b['co_id'], b['hash']))
+                    c.execute('UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive = %s, b.drive_nama = IF(c.no_so = %s AND c.no_co = %s, %s, NULL) WHERE b.co_id = %s AND b.hash = %s',
+                              (drive, b['no_so'], b['no_co'], nama, b['co_id'], b['hash']))
                     _tunda.pop(b['co_id'], None)
                     gagal = 0
                     log.info('drive co %d %s: %s, %d ms', b['co_id'], nama, drive, (time.monotonic() - mulai) * 1000)
