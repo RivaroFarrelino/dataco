@@ -28,7 +28,11 @@ JABATAN_EN = {
     'pemilik': 'Owner', 'direktur': 'Director', 'direktur utama': 'President Director', 'wakil direktur': 'Vice Director',
     'komisaris': 'Commissioner', 'komisaris utama': 'President Commissioner', 'manajer': 'Manager', 'manager': 'Manager',
     'general manager': 'General Manager', 'kuasa direksi': 'Authorized Representative', 'kuasa pemilik': 'Authorized Representative',
-    'project manager': 'Project Manager', 'kepala cabang': 'Branch Manager', 'pengurus': 'Board Member', 'ketua': 'Chairman'
+    'project manager': 'Project Manager', 'kepala cabang': 'Branch Manager', 'pengurus': 'Board Member', 'ketua': 'Chairman',
+    'wakil direktur utama': 'Vice President Director', 'sekretaris': 'Secretary', 'bendahara': 'Treasurer', 'direktur operasional': 'Operational Director',
+    'direktur keuangan': 'Finance Director', 'manajer proyek': 'Project Manager', 'kepala proyek': 'Project Manager', 'pimpinan': 'Head',
+    'pemegang saham': 'Shareholder', 'sekutu aktif': 'Managing Partner', 'sekutu komplementer': 'Managing Partner', 'pemilik proyek': 'Project Owner',
+    'kepala divisi': 'Division Head', 'kepala bagian': 'Department Head', 'pimpinan proyek': 'Project Manager'
 }
 SAPAAN_EN = {'Bpk.': 'Mr.', 'Ibu.': 'Mrs.'}
 LABEL = {
@@ -158,7 +162,8 @@ def nilai_isian(isi, nomor, master):
     v['hp_en'], v['up_en'] = inggris(v['hp']), inggris(v['up'])
     v['sapaan'] = isi.get('sapaan') or ''
     v['sapaan_en'] = SAPAAN_EN.get(v['sapaan'], '')
-    v['jabatan_en'] = JABATAN_EN.get(v['jabatan'].lower(), v['jabatan'])
+    jabatan_en = {**JABATAN_EN, **master.get('jabatan', {})}
+    v['jabatan_en'] = jabatan_en.get(v['jabatan'].lower(), v['jabatan'])
     v['perusahaan'] = f"{isi['jenis']}. {isi['perusahaan'].strip()}" if (isi.get('perusahaan') or '').strip() else ''
     v['no_spk'] = nomor
     v['spk_tanggal'] = f'{HARI[spk.weekday()]}, {tanggal_id(spk)}' if spk else ''
@@ -173,7 +178,7 @@ def nilai_isian(isi, nomor, master):
     v['terbilang_en'] = f'{terbilang_en(nilai)} Rupiah' if nilai else ' '
     v['pk_nama'], v['pk_sapaan'], v['pk_jabatan'] = pk.get('nama', ''), pk.get('sapaan', 'Bpk.'), pk.get('jabatan', '')
     v['pk_sapaan_en'] = SAPAAN_EN.get(v['pk_sapaan'], '')
-    v['pk_jabatan_en'] = JABATAN_EN.get(v['pk_jabatan'].lower(), v['pk_jabatan'])
+    v['pk_jabatan_en'] = jabatan_en.get(v['pk_jabatan'].lower(), v['pk_jabatan'])
     for k in ('nomor', 'bank', 'cabang', 'nama'):
         v['rek_' + k] = rek.get(k, '')
     v['sales'] = f"{sales['sapaan']} {sales['nama']}" if sales.get('nama') else ''
