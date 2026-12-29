@@ -120,9 +120,9 @@ const gambarSaran = () => {
     for (const { asal, nilai } of daftar) {
       const teks = nama === 'nilai' ? 'Rp ' + angka(nilai) : nama === 'tgl_co' ? hari(nilai) : nilai;
       wadah(nama)?.append(el('button', {
-        type: 'button', className: 'saran', title: teks,
+        type: 'button', className: 'saran', textContent: `${asal}: ${teks}`, title: teks,
         onclick: e => { e.preventDefault(); co.isi[nama] = nilai; isiForm([nama]); ubah({ [nama]: nilai }, 0); }
-      }, el('b', { textContent: asal }), el('span', { textContent: teks }), el('em', { textContent: 'Pakai' })));
+      }));
     }
   }
 };
