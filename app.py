@@ -368,7 +368,7 @@ def unggah():
         pdf['no_co'] = '/'.join(('JBV',) + m.groups()).upper() if m and not pembaca.kunci(pdf['no_co']).endswith('/'.join(m.groups()).upper()) else pdf['no_co']
     m = pembaca.POLA_SO.search(nama)
     no_so = m.group(1).upper() if m else pdf['no_so']
-    with db.kunci('unggah'):
+    with db.kunci('unggah'), db.sekaligus():
         r, berubah, baru = catat_unggah(pdf, no_so, cap, nama, data)
     arsip.colek()
     return jsonify(id=r['id'], no_co=r['isi']['no_co'] or nama, baru=baru, berubah=berubah, pesan=pesan)
