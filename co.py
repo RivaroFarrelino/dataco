@@ -135,13 +135,14 @@ def rapikan_quo(teks):
     return '/'.join(m.groups()[:5]).upper() + (f'/R.{m.group(6)}' if m.group(6) else '') if m else ''
 
 
-def nama_arsip(no_co, nama, pdf):
+def nama_arsip(no_so, no_co, nama, pdf):
     pdf = pdf or {}
     nama = re.sub(r'(\s*\(\d+\))?\.pdf$', '', nama or '', flags=re.I)
     m = POLA_NAMA.match(nama if ' ' in nama else nama.replace('_', ' '))
     quo, customer, alamat = m.groups() if m else ('', '', '')
     bagian = [f'CO No {no_co}', rapikan_quo(quo) or pdf.get('no_quo') or '', customer or SAPAAN.sub('', pdf.get('customer') or ''), alamat or pdf.get('lokasi') or '']
     bagian[1] = bagian[1] and f'Quo No {bagian[1]}'
+    bagian.insert(0, no_so and f'Nomor SO {no_so}')
     return ' - '.join(re.sub(r'\s+', ' ', re.sub(r',\s*', ', ', x)).strip(' .,-')[:90] for x in bagian if x) + '.pdf'
 
 
