@@ -1,5 +1,9 @@
 {% extends 'dasar.html' %}
 {% block judul %}{{ data.isi.no_co or 'CO' }}{% endblock %}
+{% block kepala %}
+<link rel="modulepreload" href="{{ url_for('static', filename='vendor/pdf.min.mjs') }}">
+<script>window.pratinjauAwal = fetch('/api/co/{{ data.id }}/pratinjau').catch(() => null)</script>
+{% endblock %}
 {% block kelas %}penuh{% endblock %}
 {% block bar %}
 <header class="bar kerja">
@@ -71,7 +75,7 @@
       <button type="button" class="btn polos bahaya" id="hapus">Hapus CO</button>
     </div>
   </form>
-  <section class="lihat" id="lihat" aria-label="Pratinjau SPK"><div class="proses" id="proses"></div><div id="halaman"></div></section>
+  <section class="lihat" id="lihat" aria-label="Pratinjau SPK"><div class="proses" id="proses"></div><div id="halaman"><div class="lembar" data-hal="1" style="aspect-ratio: 612 / 792"></div></div></section>
 </main>
 {% endblock %}
 {% block skrip %}
