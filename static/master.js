@@ -42,10 +42,10 @@ const BAGIAN = {
   },
   pengguna: {
     judul: 'Pengguna', tambah: 'Tambah pengguna', nama: m => m.nama, tanpaHapus: true,
-    kolom: [['Nama', m => m.nama], ['Username', m => m.username], ['Akses', m => !m.aktif ? 'Nonaktif' : m.admin ? 'Admin' : 'Pengguna']],
+    kolom: [['Nama', m => m.nama], ['Username', m => m.username], ['Akses', m => !m.aktif ? 'Nonaktif' : m.admin ? 'Super' : 'Pengguna']],
     isi: m => [isian('nama', 'Nama', { value: m.nama }), isian('username', 'Username', { value: m.username }),
       isian('sandi', m.id_master ? 'Kata sandi baru' : 'Kata sandi', { type: 'password', autocomplete: 'new-password' }),
-      centang('admin', 'Admin', m.admin), m.id_master && centang('aktif', 'Aktif', m.aktif)]
+      centang('admin', 'Super', m.admin), m.id_master && centang('aktif', 'Aktif', m.aktif)]
   }
 };
 let kini = BAGIAN[location.hash.slice(1)] && data[location.hash.slice(1)] ? location.hash.slice(1) : 'penandatangan';
