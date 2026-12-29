@@ -261,9 +261,10 @@ def sorot(run):
     if pr is None:
         pr = OxmlElement('w:rPr')
         run.insert(0, pr)
-    h = OxmlElement('w:highlight')
-    h.set(qn('w:val'), 'yellow')
-    sesudah = {qn('w:' + k) for k in ('u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang')}
+    h = OxmlElement('w:shd')
+    for k, v in (('val', 'clear'), ('color', 'auto'), ('fill', 'FDECC8')):
+        h.set(qn('w:' + k), v)
+    sesudah = {qn('w:' + k) for k in ('fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang')}
     pr.insert(next((i for i, x in enumerate(pr) if x.tag in sesudah), len(pr)), h)
 
 
