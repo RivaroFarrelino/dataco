@@ -26,7 +26,7 @@
       <button type="button" class="btn" id="ambilSo">Ambil dari BC</button>
     </div>
     <div class="kolom nomortgl">
-      <label class="field"><span>No. SPK</span><span class="nomor"><input name="urut" inputmode="numeric" maxlength="4"><output id="ekor"></output></span></label>
+      <div class="field"><span>No. SPK</span><output class="nomor" id="noSpk"></output></div>
       <div class="field tanggal"><span id="lSpk">Tanggal SPK</span><input name="tgl_spk" aria-labelledby="lSpk"><button type="button" class="kalender" tabindex="-1" aria-label="Pilih tanggal"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 3.5h12v10.5H2zM2 7h12M5 1.5v3M11 1.5v3"/></svg></button><input type="date" class="pemilih" tabindex="-1" aria-hidden="true"></div>
     </div>
     </section>
@@ -42,8 +42,7 @@
       </fieldset>
       <label class="field"><span>Nama</span><input name="nama"></label>
     </div>
-    <label class="field"><span>Jabatan</span><input name="jabatan" list="jabatan"></label>
-    <datalist id="jabatan">{% for j in jabatan %}<option>{{ j }}</option>{% endfor %}</datalist>
+    <div class="field kombo"><span id="lJabatan">Jabatan</span><input name="jabatan" role="combobox" aria-labelledby="lJabatan" aria-expanded="false" aria-controls="opsiJabatan" spellcheck="false"><button type="button" class="buka" tabindex="-1" aria-label="Pilihan jabatan"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="m1.500 1.500 4.500 4.500 4.500-4.500"/></svg></button><div class="opsi" id="opsiJabatan" role="listbox" hidden></div></div>
     <label class="field"><span>Alamat</span><textarea name="alamat" rows="2"></textarea></label>
     <div class="kolom">
       <label class="field"><span>HP</span><input name="hp"></label>
@@ -65,9 +64,10 @@
     </section>
     <section class="kotak">
     <h2>Termin</h2>
+    <div class="pola" id="pola"></div>
     <div class="bilah" id="bilah" aria-hidden="true"></div>
     <div id="termin"></div>
-    <div class="ujung"><button type="button" class="btn polos" id="tambahTermin">Tambah termin</button><span class="salah" id="jumlah" role="status"></span></div>
+    <div class="ujung"><button type="button" class="btn polos" id="tambahTermin">Tambah termin</button><button type="button" class="btn polos" id="simpanPola" hidden>Simpan sebagai opsi</button><span class="salah" id="jumlah" role="status"></span></div>
     </section>
     <section class="kotak">
     <h2>Pihak kedua</h2>
@@ -75,6 +75,7 @@
     <label class="field"><span>Perusahaan dan rekening</span><select name="rekening"></select></label>
     <label class="field" id="kedudukan" hidden><span></span><textarea name="kedudukan" rows="2"></textarea></label>
     <label class="field"><span>UP. (sales)</span><select name="sales"></select></label>
+    <fieldset class="pilah" data-nama="sales_jabatan" id="salesJabatan"><legend>Jabatan sales</legend></fieldset>
     </section>
     <div class="kaki">
       {% if berkas %}<a class="btn" href="/co/{{ data.id }}/berkas" target="_blank" rel="noopener">Lihat PDF CO</a>{% endif %}
