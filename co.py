@@ -9,6 +9,8 @@ import pypdfium2.raw as pdfium_c
 log = logging.getLogger('dataco.co')
 POLA_CO = re.compile(r'^JBV/\d+/[A-Z]/\d{1,2}/\d{4}/[A-Z]+(?:/R\.?\d+)?$', re.I)
 POLA_SO = re.compile(r'(?<![A-Z0-9])(S[A-Z]\d{2}[A-L]\d{3,4})(?![A-Z0-9])', re.I)
+POLA_QUO = re.compile(r'(\d+)[./_ -]([A-Z]+)[./_ -]([A-Z0-9]+)[./_ -](\d{1,2})[./_ -](\d{4})(?:[./_ -]+R\.?(\d+))?', re.I)
+POLA_NAMA = re.compile(r'^Co\W*No\b.*?-\s*Quo\W*No\W*(.+?)\s*-\s*(.+?)\s*-\s*(.+)$', re.I)
 BADAN_AWAL = re.compile(r'^(PT|CV)\b\.?\s*', re.I)
 BADAN_AKHIR = re.compile(r'[,\s]+\(?(PT|CV)\.?\)?$', re.I)
 SAPAAN = re.compile(r'^(Bapak|Bpk|Ibu|Mr|Mrs|Ms)\b\.?\s*', re.I)
@@ -81,7 +83,7 @@ def baca_co(data):
     baris = baris_pdf(data)
     teks = [b['teks'] for b in baris]
     cari = lambda pola, dari=0: next((i for i in range(dari, len(teks)) if re.search(pola, teks[i], re.I)), -1)
-    pdf = {'no_co': '', 'tgl_co': '', 'customer': '', 'alamat': '', 'proyek': '', 'lokasi': '', 'nilai': None, 'termin': [], 'sales': '', 'no_so': ''}
+    pdf = {'no_co': '', 'tgl_co': '', 'customer': '', 'alamat': '', 'proyek': '', 'lokasi': '', 'nilai': None, 'termin': [], 'sales': '', 'no_so': '', 'no_quo': ''}
     tabel = cari(r'\bDescription\b.*\bQty\b')
     kepala = teks[:tabel if tabel > 0 else 25]
 
@@ -99,6 +101,7 @@ def baca_co(data):
     if di_co >= 0:
         m = re.search(r'JBV/\S+', kepala[di_co], re.I)
         pdf['no_co'] = m.group(0).rstrip('.,').upper() if m else ''
+    pdf['no_quo'] = next((q for q in (rapikan_quo(t) for t in kepala if re.match(r'Quo\s*No\b', t, re.I)) if q), '')
     m = POLA_SO.search(' '.join(kepala)) or POLA_SO.search(' '.join(teks))
     pdf['no_so'] = m.group(1).upper() if m else ''
 
@@ -125,6 +128,21 @@ def baca_co(data):
                 break
     log.info('baca CO %s: %d baris, termin %d, %d ms', pdf['no_co'] or '-', len(baris), len(pdf['termin']), (time.monotonic() - mulai) * 1000)
     return pdf
+
+
+def rapikan_quo(teks):
+    m = POLA_QUO.search(teks or '')
+    return '/'.join(m.groups()[:5]).upper() + (f'/R.{m.group(6)}' if m.group(6) else '') if m else ''
+
+
+def nama_arsip(no_co, nama, pdf):
+    pdf = pdf or {}
+    nama = re.sub(r'(\s*\(\d+\))?\.pdf$', '', nama or '', flags=re.I)
+    m = POLA_NAMA.match(nama if ' ' in nama else nama.replace('_', ' '))
+    quo, customer, alamat = m.groups() if m else ('', '', '')
+    bagian = [f'CO No {no_co}', rapikan_quo(quo) or pdf.get('no_quo') or '', customer or SAPAAN.sub('', pdf.get('customer') or ''), alamat or pdf.get('lokasi') or '']
+    bagian[1] = bagian[1] and f'Quo No {bagian[1]}'
+    return ' - '.join(re.sub(r'\s+', ' ', re.sub(r',\s*', ', ', x)).strip(' .,-')[:90] for x in bagian if x) + '.pdf'
 
 
 def kunci(no_co, no_so=''):
@@ -226,7 +244,7 @@ def usulan(pdf, so, kalimat):
     u['tgl_co'] = pdf.get('tgl_co') or (tgl if tgl > '0001-01-01' else '')
     u['proyek'] = pdf.get('proyek') or ''
     u['lokasi'] = (pdf.get('lokasi') or '').rstrip('. ') or kota_so(so, pdf.get('alamat'))
-    u['nilai'] = int(round(float(so.get('Contract_Amount') or 0))) or pdf.get('nilai')
+    u['nilai'] = pdf.get('nilai') or int(round(float(so.get('Contract_Amount') or 0))) or None
     u['termin'] = susun_termin(pdf.get('termin') or termin_bc(so.get('Payment_Terms_Code')), kalimat)
     u['phone'] = (so.get('Sell_to_Phone_No') or '').strip()
     u['hp'] = (so.get('SellToMobilePhoneNo') or '').strip()
