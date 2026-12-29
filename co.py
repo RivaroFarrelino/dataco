@@ -310,7 +310,7 @@ def pilihan(isi, pdf, so):
     for k, daftar in {
         'tgl_co': [('CO', pdf['tgl_co'])] if pdf.get('tgl_co') and not pdf.get('scan') else [('CO', pdf.get('tgl_co')), ('BC', tgl if tgl > '0001-01-01' else '')],
         'nilai': [('CO', pdf.get('nilai')), ('BC', int(round(float(so.get('Contract_Amount') or 0))))],
-        'lokasi': [('CO', (pdf.get('lokasi') or '').rstrip('. ')), ('BC', kota_so(so, pdf.get('alamat')))],
+        'lokasi': [('CO', (pdf.get('lokasi') or '').rstrip('. '))],
         'proyek': [('CO', pdf.get('proyek'))]
     }.items():
         lain = []
