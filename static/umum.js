@@ -147,23 +147,6 @@ document.addEventListener('drop', e => {
   unggah(e.dataTransfer.files);
 });
 
-const formSo = $('formSo');
-if (formSo) formSo.onsubmit = async e => {
-  e.preventDefault();
-  const salah = formSo.querySelector('.salah');
-  salah.textContent = '';
-  tunggu('Mengambil SO');
-  try {
-    const h = await api('POST', '/api/so', { no_so: $('noSo').value });
-    titip(pesanMasuk(h));
-    location.href = '/co/' + h.id;
-  } catch (err) {
-    tunggu('');
-    salah.textContent = err.message;
-    $('noSo').focus();
-  }
-};
-
 document.addEventListener('click', e => {
   const akun = document.querySelector('.akun[open]');
   if (akun && !akun.contains(e.target)) akun.open = false;
