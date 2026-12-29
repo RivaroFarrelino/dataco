@@ -129,6 +129,8 @@ if (pesanTitipan) {
   kabar(pesanTitipan);
 }
 
+if (document.querySelector('.terakhir')) window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+
 $('pilih')?.addEventListener('click', () => $('berkas').click());
 $('berkas').onchange = e => {
   const daftar = [...e.target.files];
