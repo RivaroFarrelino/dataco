@@ -19,6 +19,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import bc
 import co as pembaca
 import db
+import pindai
 import spk
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
@@ -112,11 +113,11 @@ def waktu(t):
     return f'{t.day} {spk.BULAN[t.month - 1][:3]} {t.year}' if t else ''
 
 
-def khusus_admin(f):
+def khusus_super(f):
     @wraps(f)
     def bungkus(*a, **k):
         if not g.user['admin']:
-            raise Tolak('Khusus admin', kode=403)
+            raise Tolak('Khusus super', kode=403)
         return f(*a, **k)
     return bungkus
 
@@ -300,7 +301,7 @@ def masukkan(pdf, so, no_so='', r=None):
         dasar = pembaca.usulan(pdf, so, db.master('termin'))
         r['isi'], berubah = pembaca.gabung(r['isi'], r['dasar'], dasar)
         sales = id_sales(so, pdf)
-        if so and sales and (not r['isi'].get('sales') or (r['so'] or {}).get('Salesperson_Code') != so.get('Salesperson_Code')):
+        if sales and (not r['isi'].get('sales') or (so and (r['so'] or {}).get('Salesperson_Code') != so.get('Salesperson_Code'))):
             r['isi']['sales'] = sales
         r.update(dasar=dasar, pdf=pdf, so=so, no_so=(so or {}).get('No') or r['no_so'] or no_so)
         baru = pembaca.kunci(dasar['no_co'], r['no_so'])
@@ -312,6 +313,21 @@ def masukkan(pdf, so, no_so='', r=None):
     isi = {**dasar, 'tgl_spk': hari_ini().isoformat(), **utama, 'sales': id_sales(so, pdf)}
     r = {'kunci': kunci or f'FILE:{os.urandom(8).hex()}', 'no_so': (so or {}).get('No') or no_so, 'isi': isi, 'dasar': dasar, 'pdf': pdf, 'so': so}
     return simpan(r), [], True
+
+
+def baca_scan(data, cap, pdf):
+    lama = db.satu('SELECT c.pdf FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.hash = %s LIMIT 1', cap)
+    lama = json.loads(lama['pdf']) if lama and lama['pdf'] else {}
+    if lama.get('scan'):
+        return lama, ''
+    if not pindai.aktif():
+        log.error('OPENAI_API_KEY kosong, scan tidak dibaca')
+        return pdf, 'PDF hasil scan, isi datanya manual'
+    try:
+        return pindai.baca_scan(data), 'Dibaca dari scan, cek lagi isiannya'
+    except pindai.PindaiGagal as e:
+        log.error('scan gagal: %s', e)
+        return pdf, 'Scan belum terbaca, isi datanya manual'
 
 
 @app.post('/api/unggah')
@@ -326,17 +342,23 @@ def unggah():
         pdf = pembaca.baca_co(data)
     except pembaca.TidakTerbaca:
         raise Tolak(f'{nama} rusak atau terkunci') from None
-    if not pdf['no_co']:
+    cap, pesan = hashlib.sha256(data).hexdigest(), ''
+    if pindai.perlu(pdf):
+        pdf, pesan = baca_scan(data, cap, pdf)
+    if not pdf['no_co'] or pdf.get('scan'):
         m = re.search(r'JBV[./_-](\d+)[./_-]([A-Z])[./_-](\d{1,2})[./_-](\d{4})[./_-]([A-Z]+)', nama, re.I)
-        pdf['no_co'] = '/'.join(('JBV',) + m.groups()).upper() if m else ''
+        pdf['no_co'] = '/'.join(('JBV',) + m.groups()).upper() if m and not pembaca.kunci(pdf['no_co']).endswith('/'.join(m.groups()).upper()) else pdf['no_co']
     m = pembaca.POLA_SO.search(nama)
-    no_so, so, pesan = m.group(1).upper() if m else pdf['no_so'], None, ''
+    no_so, so = m.group(1).upper() if m else pdf['no_so'], None
     try:
         so = cari_so(no_so, pdf['no_co'])
     except bc.BcGagal:
-        pesan = 'Data BC belum terambil'
-    r, berubah, baru = masukkan(pdf, so, no_so)
-    db.jalan('REPLACE INTO berkas (co_id, nama, hash, data) VALUES (%s, %s, %s, %s)', r['id'], nama, hashlib.sha256(data).hexdigest(), data)
+        pesan = '. '.join(x for x in (pesan, 'Data BC belum terambil') if x)
+    lama = db.satu("SELECT c.id FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.hash = %s AND c.kunci LIKE 'FILE:%%' LIMIT 1", cap)
+    if lama and pdf['no_co'] and db.satu('SELECT id FROM co WHERE kunci = %s', pembaca.kunci(pdf['no_co'])):
+        lama = None
+    r, berubah, baru = masukkan(pdf, so, no_so, ambil(lama['id']) if lama else None)
+    db.jalan('REPLACE INTO berkas (co_id, nama, hash, data) VALUES (%s, %s, %s, %s)', r['id'], nama, cap, data)
     return jsonify(id=r['id'], no_co=r['isi']['no_co'] or nama, baru=baru, berubah=berubah, pesan=pesan)
 
 
@@ -534,7 +556,7 @@ def hapus_master(jenis, id_master):
 
 
 @app.post('/api/master/pengguna')
-@khusus_admin
+@khusus_super
 def simpan_pengguna():
     m = request.get_json(silent=True) or {}
     nama, username, sandi = str(m.get('nama') or '').strip()[:100], str(m.get('username') or '').strip().lower()[:60], str(m.get('sandi') or '')
