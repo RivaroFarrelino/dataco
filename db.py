@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import time
+from contextlib import contextmanager
 
 import pymysql
 from flask import g
@@ -23,7 +24,7 @@ TABEL = [
         dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, diubah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         diubah_oleh VARCHAR(100) NOT NULL DEFAULT '', UNIQUE KEY nomor (spk_tahun, spk_bulan, spk_kode, spk_urut), KEY diubah (diubah), KEY no_so (no_so)) CHARACTER SET utf8mb4''',
     '''CREATE TABLE IF NOT EXISTS berkas (
-        co_id INT PRIMARY KEY, nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL,
+        co_id INT PRIMARY KEY, nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL, drive VARCHAR(100) NULL,
         diunggah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT berkas_co FOREIGN KEY (co_id) REFERENCES co (id) ON DELETE CASCADE) CHARACTER SET utf8mb4'''
 ]
 JBV = {'perusahaan': 'PT. Jaira Bracha Victorino',
@@ -106,6 +107,10 @@ def naikkan(c):
         c.execute("UPDATE co SET spk_kode = 'JBV' WHERE spk_urut IS NOT NULL")
         c.execute('ALTER TABLE co DROP INDEX nomor, ADD UNIQUE KEY nomor (spk_tahun, spk_bulan, spk_kode, spk_urut)')
         log.info('kolom spk_kode ditambahkan')
+    c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'berkas' AND column_name = 'drive'")
+    if not c.fetchone()['n']:
+        c.execute('ALTER TABLE berkas ADD drive VARCHAR(100) NULL AFTER data')
+        log.info('kolom drive ditambahkan')
     c.execute("SELECT data FROM master WHERE jenis = 'perusahaan' AND aktif = 1 ORDER BY utama DESC, id LIMIT 1")
     lama = c.fetchone()
     if lama:
@@ -127,6 +132,15 @@ def naikkan(c):
             c.execute("INSERT INTO master (jenis, data) VALUES ('termin', %s)", (json.dumps(baru, ensure_ascii=False),))
         elif baru['nama'] == 'DP' and json.loads(lama['data'])['kata'] == 'dp, down payment, uang muka':
             c.execute('UPDATE master SET data = %s WHERE id = %s', (json.dumps({**json.loads(lama['data']), 'kata': baru['kata']}, ensure_ascii=False), lama['id']))
+
+
+@contextmanager
+def kunci(co_id):
+    satu('SELECT GET_LOCK(%s, 10) k', f'dataco-co-{co_id}')
+    try:
+        yield
+    finally:
+        satu('SELECT RELEASE_LOCK(%s) k', f'dataco-co-{co_id}')
 
 
 def siapkan():
