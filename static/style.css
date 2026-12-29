@@ -189,12 +189,8 @@ input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; 
 .isian .rupiah input { height: 56px; padding-left: 44px; font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
 .perlu input:not([type=radio], [type=checkbox]), .perlu textarea, .perlu select { border-color: var(--kuning); }
 .pilah.perlu legend::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--kuning); vertical-align: 1px; }
-.saran { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 8px 8px 8px 10px; border: 1px solid #bfe3cc; border-radius: 12px; background: #f0f9f3; color: var(--ink); text-align: left; cursor: pointer; }
-.saran:hover { border-color: var(--hijau); }
-.saran b { flex: none; min-width: 34px; padding: 2px 7px; border-radius: 7px; background: var(--hijau-tua); color: #fff; font-size: 12px; font-weight: 600; text-align: center; }
-.saran span { flex: 1; min-width: 0; font-weight: 500; }
-.saran em { flex: none; padding: 3px 12px; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 1px #bfe3cc; color: var(--hijau-tua); font-size: 13px; font-style: normal; font-weight: 600; }
-.saran:hover em { background: var(--hijau-tua); box-shadow: none; color: #fff; }
+.saran { display: block; width: fit-content; max-width: 100%; margin-top: 7px; padding: 0; overflow: hidden; border: 0; background: none; color: var(--hijau-tua); font-size: 14px; font-weight: 600; text-align: left; text-decoration: underline; text-decoration-color: #a3d5b5; text-decoration-thickness: 1.5px; text-overflow: ellipsis; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
+.saran:hover { text-decoration-color: currentColor; }
 .pola { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
 .pola button { height: 34px; padding: 0 14px; border: 1px solid var(--field); border-radius: 17px; background: var(--paper); font-weight: 500; cursor: pointer; white-space: nowrap; }
 .pola button:hover { border-color: #bcbcc3; background: var(--hover); }
