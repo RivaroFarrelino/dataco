@@ -244,8 +244,8 @@ def master_co(isi):
     hasil = {k: db.master_satu(k, isi.get(k)) for k in ('penandatangan', 'rekening', 'sales')}
     rek = hasil['rekening']
     utama = next((m for m in db.master('rekening') if m['utama']), {})
-    hasil['perusahaan'] = {'nama': rek.get('perusahaan') or pembaca.rapikan(rek.get('nama', '')), 'kedudukan': rek.get('kedudukan', ''),
-                           **{k: rek.get(k) or utama.get(k, '') for k in ('alamat', 'phone', 'fax', 'email')}}
+    hasil['perusahaan'] = {'nama': rek.get('perusahaan') or pembaca.rapikan(rek.get('nama', '')),
+                           **{k: rek.get(k) or utama.get(k, '') for k in ('kedudukan', 'alamat', 'phone', 'fax', 'email')}}
     return hasil
 
 
