@@ -6,15 +6,11 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-RUN mkdir -p static/vendor && python -c "from urllib.request import urlretrieve as ambil; \
-cdn = 'https://cdn.jsdelivr.net/npm/'; \
-ambil(cdn + 'pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs', 'static/vendor/pdf.min.mjs'); \
-ambil(cdn + 'pdfjs-dist@4.10.38/legacy/build/pdf.worker.min.mjs', 'static/vendor/pdf.worker.min.mjs'); \
-ambil(cdn + '@fontsource-variable/archivo@6.0.1/files/archivo-latin-standard-normal.woff2', 'static/vendor/archivo.woff2')"
 COPY app.py arsip.py bc.py co.py db.py pindai.py spk.py ./
 COPY dokumen dokumen
 COPY templates templates
 COPY static static
+RUN test -s static/vendor/pdf.min.mjs && test -s static/vendor/pdf.worker.min.mjs && test -s static/vendor/archivo.woff2
 RUN useradd --create-home jalan
 USER jalan
 ENV PYTHONUNBUFFERED=1
