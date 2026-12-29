@@ -48,10 +48,13 @@ AWAL = {
     'sales': [{'kode': 'SALES-NATANAEL', 'sapaan': 'Bpk.', 'nama': 'Nathanael', 'jabatan': 'Senior Sales'},
               {'kode': 'SALES-HENDRA', 'sapaan': 'Bpk.', 'nama': 'Hendra', 'jabatan': 'Senior Sales'}],
     'termin': [
-        {'nama': 'DP', 'kata': 'dp, down payment, uang muka', 'id': 'pada saat Perjanjian ini ditandatangani', 'en': 'when the Agreement was signed', 'dp': True},
+        {'nama': 'DP', 'kata': 'dp, down payment, uang muka, full payment, pembayaran penuh', 'id': 'pada saat Perjanjian ini ditandatangani', 'en': 'when the Agreement was signed', 'dp': True},
         {'nama': 'Sebelum produksi', 'kata': 'sebelum produksi, sebelum diproduksi, sebelum barang diproduksi', 'id': 'sebelum barang diproduksi', 'en': 'before goods are produced'},
         {'nama': 'Sebelum dikirim', 'kata': 'sebelum barang dikirim, sebelum dikirim, sebelum pengiriman, sebelum kirim', 'id': 'sebelum barang dikirim', 'en': 'before goods delivered at site'},
-        {'nama': 'Setelah pemasangan', 'kata': 'retensi, setelah pemasangan, setelah selesai pemasangan, setelah terpasang, setelah instalasi', 'id': 'setelah selesai pemasangan', 'en': 'upon installation of the goods'}]
+        {'nama': 'Setelah pemasangan', 'kata': 'retensi, setelah pemasangan, setelah selesai pemasangan, setelah terpasang, setelah instalasi', 'id': 'setelah selesai pemasangan', 'en': 'upon installation of the goods'},
+        {'nama': 'Barang tiba', 'kata': 'setelah barang tiba, setelah barang sampai, setelah barang dikirim, setelah pengiriman', 'id': 'setelah barang tiba di lokasi', 'en': 'after goods arrived at site'},
+        {'nama': 'Shopdrawing', 'kata': 'setelah shopdrawing, setelah shop drawing', 'id': 'setelah shopdrawing disetujui', 'en': 'after shopdrawing is approved'},
+        {'nama': 'Serah terima', 'kata': 'setelah serah terima, setelah bast, saat serah terima, saat bast', 'id': 'setelah serah terima pekerjaan', 'en': 'after the handover of work'}]
 }
 
 
@@ -94,6 +97,9 @@ def jalan(sql, *nilai):
 
 
 def naikkan(c):
+    c.execute("SELECT COUNT(*) n FROM pengguna WHERE username = 'super'")
+    if not c.fetchone()['n']:
+        c.execute("UPDATE pengguna SET username = 'super', nama = IF(nama = 'Admin', 'Super', nama) WHERE username = 'admin' AND admin = 1")
     c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'co' AND column_name = 'spk_kode'")
     if not c.fetchone()['n']:
         c.execute('ALTER TABLE co ADD spk_kode VARCHAR(12) NULL AFTER spk_bulan')
@@ -112,6 +118,15 @@ def naikkan(c):
             c.execute('UPDATE master SET data = %s WHERE id = %s', (json.dumps({**awal, **tambahan, **data}, ensure_ascii=False), b['id']))
         c.execute("UPDATE master SET aktif = 0 WHERE jenis = 'perusahaan'")
         log.info('data perusahaan digabung ke rekening')
+
+    c.execute("SELECT id, data FROM master WHERE jenis = 'termin'")
+    ada = {json.loads(b['data'])['nama']: b for b in c.fetchall()}
+    for baru in AWAL['termin'] if ada else []:
+        lama = ada.get(baru['nama'])
+        if not lama:
+            c.execute("INSERT INTO master (jenis, data) VALUES ('termin', %s)", (json.dumps(baru, ensure_ascii=False),))
+        elif baru['nama'] == 'DP' and json.loads(lama['data'])['kata'] == 'dp, down payment, uang muka':
+            c.execute('UPDATE master SET data = %s WHERE id = %s', (json.dumps({**json.loads(lama['data']), 'kata': baru['kata']}, ensure_ascii=False), lama['id']))
 
 
 def siapkan():
@@ -138,12 +153,12 @@ def siapkan():
                                   (jenis, json.dumps(data, ensure_ascii=False), int(i == 0 and jenis in ('penandatangan', 'rekening'))))
             c.execute('SELECT COUNT(*) n FROM pengguna')
             if not c.fetchone()['n']:
-                sandi = os.environ.get('ADMIN_PASSWORD', '')
+                sandi = os.environ.get('SUPER_PASSWORD') or os.environ.get('ADMIN_PASSWORD', '')
                 if sandi:
-                    c.execute("INSERT INTO pengguna (nama, username, sandi, admin) VALUES ('Admin', 'admin', %s, 1)", (generate_password_hash(sandi),))
-                    log.info('akun admin dibuat')
+                    c.execute("INSERT INTO pengguna (nama, username, sandi, admin) VALUES ('Super', 'super', %s, 1)", (generate_password_hash(sandi),))
+                    log.info('akun super dibuat')
                 else:
-                    log.error('ADMIN_PASSWORD kosong, akun admin belum dibuat')
+                    log.error('SUPER_PASSWORD kosong, akun super belum dibuat')
             c.execute("SELECT RELEASE_LOCK('dataco_siapkan')")
         log.info('database siap')
     finally:
