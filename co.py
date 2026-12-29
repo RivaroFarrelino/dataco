@@ -251,14 +251,17 @@ def ganti_jenis(isi, jenis, dasar):
     return isi
 
 
-def gabung(isi, dasar_lama, dasar_baru):
+def gabung(isi, dasar_lama, dasar_baru, jaga=False):
     berubah = []
     isi = dict(isi)
-    if dasar_baru['jenis'] != dasar_lama.get('jenis') and dasar_baru['jenis'] != isi['jenis']:
+    awal = dict(isi)
+    if (not jaga or isi['jenis'] == dasar_lama.get('jenis')) and dasar_baru['jenis'] != dasar_lama.get('jenis') and dasar_baru['jenis'] != isi['jenis']:
         isi = ganti_jenis(isi, dasar_baru['jenis'], dasar_baru)
         berubah.append('jenis')
     for k, baru in dasar_baru.items():
         if k == 'jenis' or baru in ('', None, []) or baru == dasar_lama.get(k) or baru == isi.get(k):
+            continue
+        if jaga and awal.get(k) and awal[k] != dasar_lama.get(k):
             continue
         if k in ('nama', 'perusahaan', 'jabatan', 'sapaan') and dasar_baru['jenis'] != isi['jenis']:
             continue
