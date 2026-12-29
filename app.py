@@ -202,7 +202,7 @@ def simpan(r):
                  pdf=json.dumps(r['pdf'], ensure_ascii=False) if r['pdf'] else None, so=json.dumps(r['so'], ensure_ascii=False) if r['so'] else None,
                  spk_tahun=r.get('spk_tahun'), spk_bulan=r.get('spk_bulan'), spk_kode=r.get('spk_kode'), spk_urut=r.get('spk_urut'), diubah_oleh=g.user['nama'])
     if r.get('id'):
-        if db.jalan('UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive_nama = NULL WHERE c.id = %s AND c.no_co <> %s', r['id'], nilai['no_co']):
+        if db.jalan('UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive_nama = NULL WHERE c.id = %s AND (c.no_co <> %s OR c.no_so <> %s)', r['id'], nilai['no_co'], nilai['no_so']):
             arsip.colek()
         if r.get('spk_urut'):
             db.jalan('UPDATE nomor SET kunci = %s WHERE tahun = %s AND bulan = %s AND kode = %s AND urut = %s', r['kunci'], r['spk_tahun'], r['spk_bulan'], r['spk_kode'], r['spk_urut'])
