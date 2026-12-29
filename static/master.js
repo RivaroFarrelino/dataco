@@ -23,7 +23,7 @@ const BAGIAN = {
         isian('perusahaan', 'Nama di SPK', { value: m.perusahaan, placeholder: rapi(m.nama) }),
         isian('nomor', 'No. rekening', { value: m.nomor }),
         el('div', { className: 'kolom' }, isian('bank', 'Nama bank', { value: m.bank ?? 'BCA' }), isian('cabang', 'Cabang', { value: m.cabang ?? 'Kelapa Gading' })),
-        isian('kedudukan', 'Alamat kedudukan', { value: m.kedudukan, panjang: true }),
+        isian('kedudukan', 'Alamat kedudukan', { value: m.kedudukan, placeholder: u.kedudukan, panjang: true }),
         isian('alamat', 'Alamat pemberitahuan', { value: m.alamat, placeholder: u.alamat, panjang: true }),
         el('div', { className: 'kolom' }, isian('phone', 'Phone', { value: m.phone, placeholder: u.phone }), isian('fax', 'No. Fax', { value: m.fax, placeholder: u.fax })),
         isian('email', 'Email', { value: m.email, placeholder: u.email })];
