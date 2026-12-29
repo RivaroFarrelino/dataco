@@ -56,6 +56,9 @@ const hitungTermin = () => {
     sisa -= bagian;
     x.textContent = nilai ? angka(bagian) : '';
   });
+  const nada = ['#000', '#5c5c59', '#979792', '#bdbdb8'];
+  $('bilah').replaceChildren(...termin.map((t, i) => el('span', { style: `flex: ${Math.max(Number(t.persen) || 0, 0)} 0 0; background: ${nada[Math.min(i, 3)]}` })),
+    ...(jumlah < 99.999 ? [el('span', { className: 'sisa', style: `flex: ${100 - jumlah} 0 0` })] : []));
   $('jumlah').textContent = !termin.length ? '' : !pas ? `Total ${persen(jumlah)}%, harus 100%` : termin.some(t => !(Number(t.persen) > 0)) ? 'Isi persennya' : '';
   return jumlah;
 };
@@ -121,6 +124,12 @@ const gambarStatus = () => {
   if (document.activeElement !== kolom.kedudukan) { kolom.kedudukan.value = co.kedudukan; tinggi(kolom.kedudukan); }
   $('ekor').textContent = co.no_spk.replace(/^\d+/, '');
   if (document.activeElement !== kolom.urut) kolom.urut.value = co.urut ? String(co.urut).padStart(3, '0') : '';
+  document.querySelectorAll('.isian section').forEach((x, i) => {
+    const ada = !!x.querySelector('.perlu') || (co.kurang.includes('termin') && x.contains($('termin')));
+    x.classList.toggle('kurang', ada);
+    $('bagian').children[i]?.classList.toggle('kurang', ada);
+  });
+  $('unduhWord').classList.toggle('belum', !!co.kurang.length);
   $('unduhWord').textContent = co.kurang.length ? `Lengkapi ${co.kurang.length} isian` : 'Unduh Word';
   $('unduhPdf').hidden = !!co.kurang.length;
 };
@@ -358,7 +367,7 @@ const susun = async (pdf, urut) => {
       pengamat.unobserve(x.target);
       cat(pdf, x.target, urut).catch(e => { if (urut === nomor) console.error('[dataco] halaman', e); });
     }
-  }, { root: layar, rootMargin: '500px' });
+  }, { root: layar, rootMargin: '1200px' });
   const hal = await Promise.all(Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1)));
   const tanda = await Promise.all(hal.map(h => h.getAnnotations()));
   if (urut !== nomor) return;
@@ -473,6 +482,19 @@ const cariBc = async () => {
   }
   if ($('status').textContent === 'Mengambil data BC') $('status').textContent = '';
 };
+
+let dipilih = -1;
+const bagian = [...form.querySelectorAll('section')];
+$('bagian').append(...bagian.map((x, i) => el('button', { type: 'button', textContent: x.querySelector('h2').textContent, onclick: () => { dipilih = i; tandaiBagian(); form.scrollTo({ top: x.offsetTop - 2, behavior: 'smooth' }); } })));
+const tandaiBagian = () => {
+  const ujung = form.scrollTop + form.clientHeight >= form.scrollHeight - 4;
+  const di = dipilih >= 0 ? dipilih : ujung ? bagian.length - 1 : bagian.findLastIndex(x => x.offsetTop - 60 <= form.scrollTop);
+  [...$('bagian').children].forEach((x, i) => (i === Math.max(di, 0) ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current')));
+};
+form.addEventListener('scroll', tandaiBagian, { passive: true });
+for (const e of ['wheel', 'touchmove']) form.addEventListener(e, () => { dipilih = -1; }, { passive: true });
+form.addEventListener('focusin', e => { const i = bagian.findIndex(x => x.contains(e.target)); if (i >= 0) { dipilih = i; tandaiBagian(); } });
+tandaiBagian();
 
 isiForm();
 gambarSaran();
