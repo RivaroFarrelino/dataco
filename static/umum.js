@@ -78,8 +78,11 @@ export const tanya = (judul, isi, tombol) => new Promise(selesai => {
   (form.querySelector('input:not([type=radio], [type=checkbox]), textarea') ?? form.querySelector('.aksi .btn:last-child')).focus();
 });
 
+let jamTunggu;
 const tunggu = teks => {
-  $('tunggu').hidden = !teks;
+  clearTimeout(jamTunggu);
+  if (!teks) $('tunggu').hidden = true;
+  else if ($('tunggu').hidden) jamTunggu = setTimeout(() => { $('tunggu').hidden = false; }, 250);
   $('tunggu').querySelector('span').textContent = teks || '';
 };
 
@@ -91,22 +94,30 @@ export const unggah = async daftar => {
   if (!file.length) return kabar('Pilih file PDF');
   const masuk = [];
   const gagal = [];
-  for (const [i, f] of file.entries()) {
-    tunggu(file.length > 1 ? `Membaca CO ${i + 1} dari ${file.length}` : 'Membaca CO');
-    const isi = new FormData();
-    isi.append('berkas', f);
-    try {
-      masuk.push(await api('POST', '/api/unggah', isi));
-    } catch (e) {
-      gagal.push(e.message);
+  let selesai = 0;
+  const kabari = () => tunggu(file.length > 1 ? `Membaca CO ${Math.min(selesai + 1, file.length)} dari ${file.length}` : 'Membaca CO');
+  const antrean = [...file];
+  kabari();
+  await Promise.all(Array.from({ length: Math.min(3, file.length) }, async () => {
+    while (antrean.length) {
+      const isi = new FormData();
+      isi.append('berkas', antrean.shift());
+      try {
+        masuk.push(await api('POST', '/api/unggah', isi));
+      } catch (e) {
+        gagal.push(e.message);
+      }
+      selesai++;
+      kabari();
     }
-  }
+  }));
   tunggu('');
   if (!masuk.length) return kabar(gagal[0]);
   if (file.length === 1) {
     titip(pesanMasuk(masuk[0]));
     location.href = '/co/' + masuk[0].id;
   } else {
+    new Set(masuk.map(m => m.id)).forEach(id => fetch(`/api/co/${id}/bc`, { method: 'POST', headers: { 'X-Dataco': '1' }, keepalive: true }).catch(() => {}));
     titip([`${masuk.length} CO masuk`, ...gagal].join('. '));
     location.href = '/co';
   }
@@ -173,6 +184,7 @@ if (cari) {
     history.replaceState(null, '', alamat);
   };
   cari.oninput = () => { clearTimeout(jam); jam = setTimeout(muat, 250); };
+  window.addEventListener('pageshow', e => { if (e.persisted) muat(); });
   cari.onsubmit = e => { e.preventDefault(); clearTimeout(jam); muat(); };
 }
 
