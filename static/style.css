@@ -72,7 +72,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round
 .btn svg { width: 18px; height: 18px; }
 
 .field { position: relative; display: block; min-width: 0; margin-bottom: 16px; }
-.field > span:first-child, .pilah legend, #formSo label { display: block; margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 13px; font-weight: 500; }
+.field > span:first-child, .pilah legend { display: block; margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 13px; font-weight: 500; }
 input:not([type=radio], [type=checkbox], [type=file]), textarea, select { width: 100%; height: 42px; padding: 9px 13px; border: 1px solid var(--field); border-radius: 12px; background-color: var(--paper); transition: border-color .12s, box-shadow .12s; }
 input::placeholder, textarea::placeholder { color: #8e8e95; opacity: 1; }
 select { padding-right: 36px; appearance: none; background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236e6e73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.500 1.500 4.500 4.500 4.500-4.500'/%3E%3C/svg%3E") no-repeat right 13px center; text-overflow: ellipsis; }
@@ -118,7 +118,7 @@ input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; 
 .lebar .bagian { margin: 0 0 14px; padding: 2px; }
 
 .unggah { display: flex; flex-direction: column; }
-.papan { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 348px; gap: 12px; }
+.papan { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 348px; gap: 12px; }
 .papan.satu { grid-template-columns: minmax(0, 1fr); }
 .tarik { padding: 14px; }
 .tarik > div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; height: 100%; min-height: 220px; border: 1.5px dashed var(--field); border-radius: 12px; }
@@ -130,11 +130,7 @@ input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; 
 .tarik circle { fill: var(--hijau); stroke: #fff; stroke-width: 3; }
 .tarik .naik { stroke: #fff; stroke-width: 2.2; }
 .tarik p { font-size: 20px; font-weight: 600; letter-spacing: -.018em; }
-#formSo { padding: 20px 24px 22px; }
-#formSo div { display: flex; gap: 8px; max-width: 440px; }
-#formSo .btn { height: 42px; border-radius: 21px; }
-#formSo .salah:not(:empty) { margin-top: 8px; }
-.terakhir { grid-area: 1 / 2 / 3; display: flex; flex-direction: column; min-height: 0; padding: 22px 14px 18px; }
+.terakhir { display: flex; flex-direction: column; min-height: 0; padding: 22px 14px 18px; }
 .terakhir h2 { padding: 0 10px; }
 .terakhir ul { flex: 1; min-height: 0; margin: 12px 0; overflow: auto; list-style: none; scrollbar-width: thin; }
 .terakhir li a { display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 12px; padding: 9px 10px; border-radius: 12px; color: inherit; text-decoration: none; }
