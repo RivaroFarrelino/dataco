@@ -13,6 +13,7 @@
   --hover: #f6f6f7;
   --paper: #fff;
   --hijau: #16a34a;
+  --hijau-tua: #12803b;
   --kuning: #f59e0b;
   --danger: #d1293d;
   --angkat: 0 1px 2px rgba(20, 20, 30, .05), 0 1px 1px rgba(20, 20, 30, .03);
@@ -78,7 +79,7 @@ input::placeholder, textarea::placeholder { color: #8e8e95; opacity: 1; }
 select { padding-right: 36px; appearance: none; background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236e6e73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.500 1.500 4.500 4.500 4.500-4.500'/%3E%3C/svg%3E") no-repeat right 13px center; text-overflow: ellipsis; }
 textarea { display: block; height: auto; resize: none; overflow: hidden; }
 input:not([type=radio], [type=checkbox]):hover, textarea:hover, select:hover { border-color: #bcbcc3; }
-input:not([type=radio], [type=checkbox]):focus, textarea:focus, select:focus, .nomor:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(29, 29, 31, .08); outline: 0; }
+input:not([type=radio], [type=checkbox]):focus, textarea:focus, select:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(29, 29, 31, .08); outline: 0; }
 input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; accent-color: var(--ink); }
 .salah { color: var(--danger); font-size: 13px; }
 .field .salah { display: block; margin-top: 6px; }
@@ -183,16 +184,29 @@ input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; 
 .pilah label:has(:checked)::before { content: ""; position: absolute; inset: 3px; z-index: -1; border-radius: 9px; background: var(--paper); box-shadow: 0 1px 3px rgba(20, 20, 30, .12); }
 .pilah label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .pilah input { position: absolute; opacity: 0; }
-.nomor { display: flex; align-items: center; height: 42px; border: 1px solid var(--field); border-radius: 12px; background: var(--paper); transition: border-color .12s, box-shadow .12s; }
-.nomor:hover { border-color: #bcbcc3; }
-.nomor input:not([type=radio]) { width: 46px; height: 40px; padding: 0 0 0 13px; border: 0; background: none; box-shadow: none !important; font-weight: 600; }
-.nomor output { color: var(--muted); white-space: nowrap; }
+.nomor { display: flex; align-items: center; height: 42px; padding: 0 13px; border-radius: 12px; background: var(--ground); font-weight: 600; white-space: nowrap; }
 .rupiah i { position: absolute; left: 14px; top: 41px; color: var(--muted); font-size: 16px; font-style: normal; }
 .isian .rupiah input { height: 56px; padding-left: 44px; font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
 .perlu input:not([type=radio], [type=checkbox]), .perlu textarea, .perlu select { border-color: var(--kuning); }
 .pilah.perlu legend::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--kuning); vertical-align: 1px; }
-.saran { display: inline-block; max-width: 100%; margin: 7px 14px 0 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--muted); font-size: 13px; text-align: left; text-decoration: underline; text-decoration-color: #c9c9cf; text-overflow: ellipsis; text-underline-offset: 3px; white-space: nowrap; vertical-align: top; cursor: pointer; }
-.saran:hover { color: var(--ink); text-decoration-color: currentColor; }
+.saran { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 8px 8px 8px 10px; border: 1px solid #bfe3cc; border-radius: 12px; background: #f0f9f3; color: var(--ink); text-align: left; cursor: pointer; }
+.saran:hover { border-color: var(--hijau); }
+.saran b { flex: none; min-width: 34px; padding: 2px 7px; border-radius: 7px; background: var(--hijau-tua); color: #fff; font-size: 12px; font-weight: 600; text-align: center; }
+.saran span { flex: 1; min-width: 0; font-weight: 500; }
+.saran em { flex: none; padding: 3px 12px; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 1px #bfe3cc; color: var(--hijau-tua); font-size: 13px; font-style: normal; font-weight: 600; }
+.saran:hover em { background: var(--hijau-tua); box-shadow: none; color: #fff; }
+.pola { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.pola button { height: 34px; padding: 0 14px; border: 1px solid var(--field); border-radius: 17px; background: var(--paper); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.pola button:hover { border-color: #bcbcc3; background: var(--hover); }
+.pola button[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.kombo input { padding-right: 42px; }
+.kombo .buka { position: absolute; right: 4px; top: 30px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
+.kombo .buka:hover { background: var(--hover); color: var(--ink); }
+.opsi { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 5; max-height: 280px; padding: 6px; overflow: auto; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 14px 40px rgba(20, 20, 30, .14); scrollbar-width: thin; }
+.opsi button { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: none; text-align: left; cursor: pointer; }
+.opsi button:hover, .opsi .sorot { background: var(--hover); }
+.opsi [aria-selected=true] { background: #ededf0; font-weight: 500; }
+.opsi .tambah { color: var(--hijau-tua); font-weight: 600; }
 .bilah { display: flex; gap: 4px; height: 6px; margin-bottom: 18px; }
 .bilah span { min-width: 0; border-radius: 3px; transition: flex-grow .2s; }
 .bilah .sisa { background: var(--kuning); }
@@ -236,6 +250,17 @@ dialog .aksi .bahaya:not(.utama) { margin-right: auto; margin-left: -12px; }
 @keyframes putar { to { transform: rotate(1turn); } }
 .lepas { inset: 12px; border: 2px dashed var(--hijau); border-radius: 24px; background: rgba(240, 249, 243, .96); font-size: 22px; font-weight: 600; pointer-events: none; }
 .kabar { position: fixed; left: 50%; bottom: 24px; z-index: 20; max-width: min(480px, calc(100vw - 32px)); padding: 12px 20px; border-radius: 22px; background: var(--ink); box-shadow: 0 10px 34px rgba(20, 20, 30, .22); color: #fff; transform: translateX(-50%); }
+
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: flex; align-items: center; padding-right: 13px; background-image: none; }
+  select::picker-icon { margin-left: auto; content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236e6e73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.500 1.500 4.500 4.500 4.500-4.500'/%3E%3C/svg%3E"); }
+  ::picker(select) { max-height: 360px; margin-top: 6px; padding: 6px; border: 0; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 14px 40px rgba(20, 20, 30, .14); scrollbar-width: thin; }
+  option { padding: 9px 12px; border-radius: 9px; }
+  option:hover, option:focus-visible { background: var(--hover); outline: 0; }
+  option:checked { background: #ededf0; font-weight: 500; }
+  option::checkmark { display: none; }
+}
 
 @media (max-width: 1180px) {
   .rel { width: 76px; }
