@@ -9,6 +9,8 @@ import pymysql
 from flask import g
 from werkzeug.security import generate_password_hash
 
+import co
+
 log = logging.getLogger('dataco.db')
 TABEL = [
     '''CREATE TABLE IF NOT EXISTS pengguna (
@@ -104,6 +106,18 @@ def jalan(sql, *nilai):
         return c.lastrowid or c.rowcount
 
 
+@contextmanager
+def sekaligus():
+    k = koneksi()
+    k.begin()
+    try:
+        yield
+        k.commit()
+    except BaseException:
+        k.rollback()
+        raise
+
+
 def naikkan(c):
     c.execute("SELECT COUNT(*) n FROM pengguna WHERE username = 'super'")
     if not c.fetchone()['n']:
@@ -127,13 +141,16 @@ def naikkan(c):
     c.execute('SELECT id, isi, dasar, pdf FROM co WHERE spk_urut IS NULL AND pdf IS NOT NULL AND so IS NOT NULL')
     for r in c.fetchall():
         isi, dasar, pdf = (json.loads(r[k]) for k in ('isi', 'dasar', 'pdf'))
-        if pdf.get('nilai') and dasar.get('nilai') != pdf['nilai']:
-            if isi.get('nilai') == dasar.get('nilai'):
-                isi['nilai'] = pdf['nilai']
-            dasar['nilai'] = pdf['nilai']
-            c.execute('UPDATE co SET isi = %s, dasar = %s, nilai = %s, diubah = diubah WHERE id = %s',
-                      (json.dumps(isi, ensure_ascii=False), json.dumps(dasar, ensure_ascii=False), isi['nilai'], r['id']))
-            log.info('nilai co %d mengikuti CO', r['id'])
+        beda = [k for k in ('nilai', 'no_co') if pdf.get(k) and dasar.get(k) != pdf[k] and (k == 'nilai' or co.POLA_CO.match(pdf[k]))]
+        for k in beda:
+            isi[k] = pdf[k] if isi.get(k) == dasar.get(k) else isi.get(k)
+            dasar[k] = pdf[k]
+        if beda:
+            c.execute('UPDATE co SET isi = %s, dasar = %s, nilai = %s, no_co = %s, diubah = diubah WHERE id = %s',
+                      (json.dumps(isi, ensure_ascii=False), json.dumps(dasar, ensure_ascii=False), isi['nilai'], isi['no_co'], r['id']))
+            if 'no_co' in beda:
+                c.execute('UPDATE berkas SET drive_nama = NULL WHERE co_id = %s', (r['id'],))
+            log.info('co %d mengikuti file CO: %s', r['id'], ', '.join(beda))
     c.execute("SELECT data FROM master WHERE jenis = 'perusahaan' AND aktif = 1 ORDER BY utama DESC, id LIMIT 1")
     lama = c.fetchone()
     if lama:
