@@ -190,7 +190,7 @@ def nilai_isian(isi, nomor, master):
     for i, t in enumerate(termin):
         p = persen_teks(t.get('persen'))
         baris.append({
-            'dp': bool(t.get('dp')) and i == 0, 't_no': str(i + 1),
+            'pola': 'penuh' if len(termin) == 1 and float(t.get('persen') or 0) >= 100 else 'dp' if t.get('dp') and i == 0 else 'tahap', 't_no': str(i + 1),
             't_ke': TAHAP[i] if i < len(TAHAP) else f'ke-{i + 1}', 't_ke_en': TAHAP_EN[i] if i < len(TAHAP_EN) else f'{i + 1}th',
             't_persen': f'{p}%' if p != '0' else '', 't_persen_en': f"{p}% ({persen_en(t.get('persen'))})" if p != '0' else '',
             't_id': (t.get('id') or '').strip(), 't_en': (t.get('en') or '').strip()
@@ -286,11 +286,11 @@ def buat_docx(isi, nomor, master, pratinjau=False):
     contoh = {}
     for tr in dokumen.tables[0]._tbl.findall(qn('w:tr')):
         teks = ''.join(t.text or '' for t in tr.iter(qn('w:t')))
-        for k in ('dp', 'tahap'):
+        for k in ('penuh', 'dp', 'tahap'):
             if '{{#%s}}' % k in teks:
                 contoh[k] = tr
     for t in termin:
-        baris = copy.deepcopy(contoh['dp' if t['dp'] else 'tahap'])
+        baris = copy.deepcopy(contoh[t['pola']])
         for p in baris.iter(qn('w:p')):
             isi_paragraf(p, t, tandai)
         contoh['dp'].addprevious(baris)
