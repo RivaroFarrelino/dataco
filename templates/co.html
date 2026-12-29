@@ -1,0 +1,80 @@
+{% extends 'dasar.html' %}
+{% block judul %}{{ data.isi.no_co or 'CO' }}{% endblock %}
+{% block kelas %}penuh{% endblock %}
+{% block bar %}
+<header class="bar kerja">
+  <a class="btn polos" href="/co">Daftar CO</a>
+  <h1 id="judul"></h1>
+  <span id="status" role="status"></span>
+  <button type="button" class="btn" id="unduhPdf">Unduh PDF</button>
+  <button type="button" class="btn utama" id="unduhWord">Unduh Word</button>
+</header>
+{% endblock %}
+{% block isi %}
+<main class="meja" data-tab="isian">
+  <div class="tab"><button type="button" data-tab="isian" aria-pressed="true">Isian</button><button type="button" data-tab="lihat" aria-pressed="false">Pratinjau</button></div>
+  <form class="isian" id="isian" autocomplete="off" novalidate>
+    <div class="kolom so">
+      <label class="field"><span>No. SO</span><input name="no_so" autocapitalize="characters" spellcheck="false"></label>
+      <button type="button" class="btn" id="ambilSo">Ambil dari BC</button>
+    </div>
+
+    <h2>SPK</h2>
+    <div class="kolom nomortgl">
+      <label class="field"><span>No. SPK</span><span class="nomor"><input name="urut" inputmode="numeric" maxlength="4"><output id="ekor"></output></span></label>
+      <div class="field tanggal"><span id="lSpk">Tanggal SPK</span><input name="tgl_spk" aria-labelledby="lSpk"><button type="button" class="kalender" tabindex="-1" aria-label="Pilih tanggal"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 3.5h12v10.5H2zM2 7h12M5 1.5v3M11 1.5v3"/></svg></button><input type="date" class="pemilih" tabindex="-1" aria-hidden="true"></div>
+    </div>
+
+    <h2>Pihak pertama</h2>
+    <fieldset class="pilah" data-nama="jenis"><legend>Jenis</legend>
+      <label><input type="radio" name="jenis" value="perorangan">Perorangan</label><label><input type="radio" name="jenis" value="PT">PT</label><label><input type="radio" name="jenis" value="CV">CV</label>
+    </fieldset>
+    <label class="field" data-badan><span id="labelBadan">Nama PT</span><input name="perusahaan"></label>
+    <div class="kolom nama">
+      <fieldset class="pilah" data-nama="sapaan"><legend>Sapaan</legend>
+        <label><input type="radio" name="sapaan" value="Bpk.">Bapak</label><label><input type="radio" name="sapaan" value="Ibu.">Ibu</label>
+      </fieldset>
+      <label class="field"><span>Nama</span><input name="nama"></label>
+    </div>
+    <label class="field"><span>Jabatan</span><input name="jabatan" list="jabatan"></label>
+    <datalist id="jabatan">{% for j in jabatan %}<option>{{ j }}</option>{% endfor %}</datalist>
+    <label class="field"><span>Alamat</span><textarea name="alamat" rows="2"></textarea></label>
+    <div class="kolom">
+      <label class="field"><span>HP</span><input name="hp"></label>
+      <label class="field"><span>Phone</span><input name="phone"></label>
+      <label class="field"><span>No. Fax</span><input name="fax"></label>
+      <label class="field"><span>Email</span><input name="email"></label>
+    </div>
+    <label class="field"><span>UP.</span><input name="up"></label>
+
+    <h2>Pesanan</h2>
+    <div class="kolom nomortgl">
+      <label class="field"><span>No. CO</span><input name="no_co" spellcheck="false"></label>
+      <div class="field tanggal"><span id="lCo">Tanggal CO</span><input name="tgl_co" aria-labelledby="lCo"><button type="button" class="kalender" tabindex="-1" aria-label="Pilih tanggal"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 3.5h12v10.5H2zM2 7h12M5 1.5v3M11 1.5v3"/></svg></button><input type="date" class="pemilih" tabindex="-1" aria-hidden="true"></div>
+    </div>
+    <label class="field"><span>Proyek</span><input name="proyek"></label>
+    <label class="field"><span>Lokasi</span><textarea name="lokasi" rows="1"></textarea></label>
+    <label class="field"><span>Nilai kontrak (Rp)</span><input name="nilai" class="besar" inputmode="numeric"></label>
+
+    <h2>Termin</h2>
+    <div id="termin"></div>
+    <div class="ujung"><button type="button" class="btn polos" id="tambahTermin">Tambah termin</button><span class="salah" id="jumlah" role="status"></span></div>
+
+    <h2>Pihak kedua</h2>
+    <label class="field"><span>Penanda tangan</span><select name="penandatangan"></select></label>
+    <label class="field"><span>Perusahaan dan rekening</span><select name="rekening"></select></label>
+    <label class="field" id="kedudukan" hidden><span></span><textarea name="kedudukan" rows="2"></textarea></label>
+    <label class="field"><span>UP. (sales)</span><select name="sales"></select></label>
+
+    <div class="kaki">
+      {% if berkas %}<a class="btn" href="/co/{{ data.id }}/berkas" target="_blank" rel="noopener">Lihat PDF CO</a>{% endif %}
+      <button type="button" class="btn polos bahaya" id="hapus">Hapus CO</button>
+    </div>
+  </form>
+  <section class="lihat" id="lihat" aria-label="Pratinjau SPK"><div class="proses" id="proses"></div><div id="halaman"></div></section>
+</main>
+{% endblock %}
+{% block skrip %}
+<script type="application/json" id="data">{{ {'co': data, 'master': master} | tojson }}</script>
+<script type="module" src="{{ url_for('static', filename='co.js', v=versi) }}"></script>
+{% endblock %}

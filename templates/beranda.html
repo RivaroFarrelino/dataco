@@ -1,0 +1,19 @@
+{% extends 'dasar.html' %}
+{% block kelas %}penuh{% endblock %}
+{% block isi %}
+<main class="unggah">
+  <div class="kusen">
+    <div class="panel"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="100"/><polyline points="0,0 100,50 0,100"/></svg></div>
+    <div class="panel tengah">
+      <h1>Tarik PDF CO ke sini</h1>
+      <button type="button" class="btn utama besar" id="pilih">Pilih file</button>
+      <form id="formSo" novalidate>
+        <label for="noSo">atau pakai No. SO</label>
+        <div><input id="noSo" name="no_so" placeholder="SE26L012" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn">Buka</button></div>
+        <p class="salah" role="alert"></p>
+      </form>
+    </div>
+    <div class="panel"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="100"/><polyline points="100,0 0,50 100,100"/></svg></div>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,160 @@
+import json
+import logging
+import os
+import re
+import time
+
+import pymysql
+from flask import g
+from werkzeug.security import generate_password_hash
+
+log = logging.getLogger('dataco.db')
+TABEL = [
+    '''CREATE TABLE IF NOT EXISTS pengguna (
+        id INT AUTO_INCREMENT PRIMARY KEY, nama VARCHAR(100) NOT NULL, username VARCHAR(60) NOT NULL UNIQUE, sandi VARCHAR(255) NOT NULL,
+        admin TINYINT NOT NULL DEFAULT 0, aktif TINYINT NOT NULL DEFAULT 1, dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4''',
+    '''CREATE TABLE IF NOT EXISTS master (
+        id INT AUTO_INCREMENT PRIMARY KEY, jenis VARCHAR(30) NOT NULL, data TEXT NOT NULL, utama TINYINT NOT NULL DEFAULT 0,
+        aktif TINYINT NOT NULL DEFAULT 1, KEY jenis (jenis, aktif)) CHARACTER SET utf8mb4''',
+    '''CREATE TABLE IF NOT EXISTS co (
+        id INT AUTO_INCREMENT PRIMARY KEY, kunci VARCHAR(80) NOT NULL UNIQUE, no_co VARCHAR(80) NOT NULL DEFAULT '', no_so VARCHAR(30) NOT NULL DEFAULT '',
+        pihak VARCHAR(200) NOT NULL DEFAULT '', proyek VARCHAR(255) NOT NULL DEFAULT '', nilai BIGINT NULL, isi MEDIUMTEXT NOT NULL, dasar MEDIUMTEXT NOT NULL,
+        pdf MEDIUMTEXT NULL, so MEDIUMTEXT NULL, spk_tahun SMALLINT NULL, spk_bulan TINYINT NULL, spk_kode VARCHAR(12) NULL, spk_urut INT NULL,
+        dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, diubah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        diubah_oleh VARCHAR(100) NOT NULL DEFAULT '', UNIQUE KEY nomor (spk_tahun, spk_bulan, spk_kode, spk_urut), KEY diubah (diubah), KEY no_so (no_so)) CHARACTER SET utf8mb4''',
+    '''CREATE TABLE IF NOT EXISTS berkas (
+        co_id INT PRIMARY KEY, nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL,
+        diunggah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT berkas_co FOREIGN KEY (co_id) REFERENCES co (id) ON DELETE CASCADE) CHARACTER SET utf8mb4'''
+]
+JBV = {'perusahaan': 'PT. Jaira Bracha Victorino',
+       'kedudukan': 'Wisma Kodel Lantai 9 Jalan H.R. Rasuna Said No. 9 Setia Budi Setiabudi Kota Adm. Jakarta Selatan DKI Jakarta 12910',
+       'alamat': 'Jln. Mandala Utara 5 No. 2, Kel. Tomang, Kec Grogol Petamburan, Jakarta Barat',
+       'phone': '021-45878758', 'fax': '021-45878758', 'email': 'support@jbvictorino.com'}
+AWAL = {
+    'penandatangan': [{'sapaan': 'Bpk.', 'nama': 'Jimmy Angelo', 'jabatan': 'Direktur'}],
+    'rekening': [{'kode': kode, 'nama': nama, 'nomor': nomor, 'bank': 'BCA', 'cabang': 'Kelapa Gading', 'perusahaan': '',
+                  **{k: '' for k in ('kedudukan', 'alamat', 'phone', 'fax', 'email')}, **(JBV if kode == 'JBV' else {})} for kode, nama, nomor in (
+        ('JBV', 'PT. JAIRA BRACHA VICTORINO', '065 – 677 – 7855'),
+        ('BGY', 'CV. BAGYA SADIA THATATSU', '065 – 915 – 1717'),
+        ('SVA', 'CV. SVAHA RAHAJENG ASTUNGKARA', '065 – 923 – 1818'),
+        ('BLQ', 'CV. BALQIS CHANA DURIYA', '065 – 380 – 2525'),
+        ('AFN', 'CV. AFNAN DANIYA SEJAHTERA', '065 – 170 – 0808'),
+        ('KZN', 'CV. KHAZANAH MAKMUR ABADI', '065 – 171 – 3535'),
+        ('GZL', 'CV. GHAZALAH HANANIA INAYAH', '065 – 179 – 3636'),
+        ('FLH', 'CV. FALIHAH EIJAZ LESTARI', '065 – 170 – 8787'),
+        ('SBW', 'CV. SEBAWOTI MAGHAN SENTOSA', '065 – 505 – 5288'),
+        ('MRK', 'CV. MERAKI PENUMA EZER', '065 – 656 – 5335'),
+        ('EVD', 'CV. ELVIDI TATHASTU ABIKA', '065 – 656 – 5165'))],
+    'sales': [{'kode': 'SALES-NATANAEL', 'sapaan': 'Bpk.', 'nama': 'Nathanael', 'jabatan': 'Senior Sales'},
+              {'kode': 'SALES-HENDRA', 'sapaan': 'Bpk.', 'nama': 'Hendra', 'jabatan': 'Senior Sales'}],
+    'termin': [
+        {'nama': 'DP', 'kata': 'dp, down payment, uang muka', 'id': 'pada saat Perjanjian ini ditandatangani', 'en': 'when the Agreement was signed', 'dp': True},
+        {'nama': 'Sebelum produksi', 'kata': 'sebelum produksi, sebelum diproduksi, sebelum barang diproduksi', 'id': 'sebelum barang diproduksi', 'en': 'before goods are produced'},
+        {'nama': 'Sebelum dikirim', 'kata': 'sebelum barang dikirim, sebelum dikirim, sebelum pengiriman, sebelum kirim', 'id': 'sebelum barang dikirim', 'en': 'before goods delivered at site'},
+        {'nama': 'Setelah pemasangan', 'kata': 'retensi, setelah pemasangan, setelah selesai pemasangan, setelah terpasang, setelah instalasi', 'id': 'setelah selesai pemasangan', 'en': 'upon installation of the goods'}]
+}
+
+
+def sambung(database=True):
+    return pymysql.connect(
+        host=os.environ.get('DB_HOST', '127.0.0.1'), port=int(os.environ.get('DB_PORT') or 3306), user=os.environ.get('DB_USER', 'root'),
+        password=os.environ.get('DB_PASSWORD', ''), database=(os.environ.get('DB_NAME') or 'dataco') if database else None,
+        charset='utf8mb4', autocommit=True, connect_timeout=6, read_timeout=30, write_timeout=30, cursorclass=pymysql.cursors.DictCursor,
+        init_command="SET time_zone = '+07:00'")
+
+
+def koneksi():
+    if 'db' not in g:
+        g.db = sambung()
+    return g.db
+
+
+def tutup(_=None):
+    db = g.pop('db', None)
+    if db:
+        db.close()
+
+
+def semua(sql, *nilai):
+    with koneksi().cursor() as c:
+        c.execute(sql, nilai)
+        return c.fetchall()
+
+
+def satu(sql, *nilai):
+    with koneksi().cursor() as c:
+        c.execute(sql, nilai)
+        return c.fetchone()
+
+
+def jalan(sql, *nilai):
+    with koneksi().cursor() as c:
+        c.execute(sql, nilai)
+        return c.lastrowid or c.rowcount
+
+
+def naikkan(c):
+    c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'co' AND column_name = 'spk_kode'")
+    if not c.fetchone()['n']:
+        c.execute('ALTER TABLE co ADD spk_kode VARCHAR(12) NULL AFTER spk_bulan')
+        c.execute("UPDATE co SET spk_kode = 'JBV' WHERE spk_urut IS NOT NULL")
+        c.execute('ALTER TABLE co DROP INDEX nomor, ADD UNIQUE KEY nomor (spk_tahun, spk_bulan, spk_kode, spk_urut)')
+        log.info('kolom spk_kode ditambahkan')
+    c.execute("SELECT data FROM master WHERE jenis = 'perusahaan' AND aktif = 1 ORDER BY utama DESC, id LIMIT 1")
+    lama = c.fetchone()
+    if lama:
+        bawaan = {re.sub(r'\D', '', r['nomor']): r for r in AWAL['rekening']}
+        c.execute("SELECT id, data FROM master WHERE jenis = 'rekening'")
+        for b in c.fetchall():
+            data = json.loads(b['data'])
+            awal = bawaan.get(re.sub(r'\D', '', data['nomor']), {**dict.fromkeys(AWAL['rekening'][0], ''), 'kode': ''})
+            tambahan = json.loads(lama['data']) if awal['kode'] == 'JBV' else {}
+            c.execute('UPDATE master SET data = %s WHERE id = %s', (json.dumps({**awal, **tambahan, **data}, ensure_ascii=False), b['id']))
+        c.execute("UPDATE master SET aktif = 0 WHERE jenis = 'perusahaan'")
+        log.info('data perusahaan digabung ke rekening')
+
+
+def siapkan():
+    for percobaan in range(1, 6):
+        try:
+            db = sambung()
+            break
+        except pymysql.err.OperationalError as e:
+            log.error('database belum siap (%d/5): %s', percobaan, e)
+            if percobaan == 5:
+                return
+            time.sleep(3)
+    try:
+        with db.cursor() as c:
+            c.execute("SELECT GET_LOCK('dataco_siapkan', 30)")
+            for sql in TABEL:
+                c.execute(sql)
+            naikkan(c)
+            for jenis, daftar in AWAL.items():
+                c.execute('SELECT COUNT(*) n FROM master WHERE jenis = %s', (jenis,))
+                if not c.fetchone()['n']:
+                    for i, data in enumerate(daftar):
+                        c.execute('INSERT INTO master (jenis, data, utama) VALUES (%s, %s, %s)',
+                                  (jenis, json.dumps(data, ensure_ascii=False), int(i == 0 and jenis in ('penandatangan', 'rekening'))))
+            c.execute('SELECT COUNT(*) n FROM pengguna')
+            if not c.fetchone()['n']:
+                sandi = os.environ.get('ADMIN_PASSWORD', '')
+                if sandi:
+                    c.execute("INSERT INTO pengguna (nama, username, sandi, admin) VALUES ('Admin', 'admin', %s, 1)", (generate_password_hash(sandi),))
+                    log.info('akun admin dibuat')
+                else:
+                    log.error('ADMIN_PASSWORD kosong, akun admin belum dibuat')
+            c.execute("SELECT RELEASE_LOCK('dataco_siapkan')")
+        log.info('database siap')
+    finally:
+        db.close()
+
+
+def master(jenis, semua_status=False):
+    baris = semua(f"SELECT * FROM master WHERE jenis = %s {'' if semua_status else 'AND aktif = 1'} ORDER BY utama DESC, id", jenis)
+    return [{**json.loads(b['data']), 'id_master': b['id'], 'utama': bool(b['utama'])} for b in baris]
+
+
+def master_satu(jenis, id_master):
+    b = satu('SELECT * FROM master WHERE jenis = %s AND id = %s', jenis, id_master) if id_master else None
+    return {**json.loads(b['data']), 'id_master': b['id']} if b else {}

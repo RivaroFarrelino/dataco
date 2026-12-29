@@ -1,0 +1,12 @@
+{% extends 'dasar.html' %}
+{% block judul %}Master data{% endblock %}
+{% block isi %}
+<main class="lebar induk">
+  <nav id="bagian" aria-label="Master data"></nav>
+  <section id="isi"></section>
+</main>
+{% endblock %}
+{% block skrip %}
+<script type="application/json" id="data">{{ data | tojson }}</script>
+<script type="module" src="{{ url_for('static', filename='master.js', v=versi) }}"></script>
+{% endblock %}

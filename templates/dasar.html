@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block judul %}Data CO{% endblock %}</title>
+<link rel="icon" href="{{ url_for('static', filename='logo.svg', v=versi) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=versi) }}">
+{% block kepala %}{% endblock %}
+</head>
+<body class="{% block kelas %}{% endblock %}">
+{% block bar %}
+<header class="bar">
+  <a class="merek" href="/"><img src="{{ url_for('static', filename='logo.svg', v=versi) }}" alt="" width="24" height="24">Data CO</a>
+  <nav>
+    <a href="/" {% if halaman == 'upload' %}aria-current="page"{% endif %}>Upload</a>
+    <a href="/co" {% if halaman == 'daftar' %}aria-current="page"{% endif %}>Daftar CO</a>
+    <a href="/master" {% if halaman == 'master' %}aria-current="page"{% endif %}>Master data</a>
+  </nav>
+  <details class="akun">
+    <summary>{{ user.nama }}</summary>
+    <div>
+      <button type="button" id="gantiSandi">Ganti kata sandi</button>
+      <form method="post" action="/keluar"><button>Keluar</button></form>
+    </div>
+  </details>
+</header>
+{% endblock %}
+{% block isi %}{% endblock %}
+{% if user %}
+<input id="berkas" type="file" accept="application/pdf,.pdf" multiple hidden>
+<div class="lepas" id="lepas" hidden>Lepas untuk upload</div>
+<div class="tunggu" id="tunggu" role="status" hidden><i></i><span></span></div>
+{% endif %}
+<div class="kabar" id="kabar" role="status" hidden></div>
+<dialog id="dialog"><form method="dialog" novalidate></form></dialog>
+{% if user %}<script type="module" src="{{ url_for('static', filename='umum.js', v=versi) }}"></script>{% endif %}
+{% block skrip %}{% endblock %}
+</body>
+</html>
