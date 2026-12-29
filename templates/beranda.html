@@ -6,30 +6,40 @@
 {% endblock %}
 {% block kelas %}penuh{% endblock %}
 {% block isi %}
-<main class="unggah">
-  <img class="pintu" src="{{ url_for('static', filename='pintu.webp', v=versi) }}" alt="" width="2000" height="1128">
-  <h1>Upload CO</h1>
-  <div class="mulai">
-    <div class="kotak tarik">
-      <p>Tarik PDF CO ke sini</p>
-      <button type="button" class="btn utama besar" id="pilih">Pilih file</button>
-    </div>
+<main class="lebar unggah">
+  <div class="atas">
+    <h1>Upload CO</h1>
+    <form action="/co" role="search" class="cari"><input type="search" name="cari" placeholder="Cari CO, SO, customer, proyek" aria-label="Cari CO" autocomplete="off"></form>
+  </div>
+  <div class="papan{{ '' if baris else ' satu' }}">
+    <section class="kotak tarik">
+      <div>
+        <svg viewBox="0 0 176 132" aria-hidden="true">
+          <g class="lbr" transform="rotate(-11 60 78)"><rect x="32" y="26" width="66" height="88" rx="9"/><path d="M44 46h26M44 58h42M44 68h42M44 78h30"/></g>
+          <g class="lbr" transform="rotate(11 116 78)"><rect x="78" y="26" width="66" height="88" rx="9"/><path d="M90 46h26M90 58h42M90 68h42M90 78h30"/></g>
+          <g class="lbr"><rect x="52" y="12" width="72" height="98" rx="10"/><path d="M65 32h24M65 46h46M65 57h46M65 68h32"/></g>
+          <circle cx="116" cy="102" r="17"/><path class="naik" d="M116 109V95.500M110 101l6-6 6 6"/>
+        </svg>
+        <p>Tarik PDF CO ke sini</p>
+        <button type="button" class="btn utama besar" id="pilih">Pilih file</button>
+      </div>
+    </section>
     <form class="kotak" id="formSo" novalidate>
       <label for="noSo">Pakai No. SO</label>
-      <div><input id="noSo" name="no_so" placeholder="SE26L012" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn besar">Buka</button></div>
+      <div><input id="noSo" name="no_so" placeholder="SE26L012" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn">Buka</button></div>
       <p class="salah" role="alert"></p>
     </form>
+    {% if baris %}
+    <section class="kotak terakhir">
+      <h2>Terakhir dikerjakan</h2>
+      <ul>
+      {% for b in baris %}
+        <li><a href="/co/{{ b.id }}"><i><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.500 2.800h5L15.500 7v8.200a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V4.800a2 2 0 0 1 2-2zM11.300 3v4.200h4"/></svg></i><b>{{ b.pihak or 'Tanpa nama' }}</b><span>{{ b.no_co or b.no_so or 'Tanpa nomor' }}</span></a></li>
+      {% endfor %}
+      </ul>
+      <a class="btn" href="/co">Semua CO</a>
+    </section>
+    {% endif %}
   </div>
-  {% if baris %}
-  <section class="kotak terakhir">
-    <h2>Terakhir dikerjakan</h2>
-    <ul>
-    {% for b in baris %}
-      <li><a href="/co/{{ b.id }}"><b>{{ b.pihak or 'Tanpa nama' }}</b><span>{{ b.no_co or b.no_so or 'Tanpa nomor' }}</span></a></li>
-    {% endfor %}
-    </ul>
-    <a class="btn" href="/co">Semua CO</a>
-  </section>
-  {% endif %}
 </main>
 {% endblock %}
