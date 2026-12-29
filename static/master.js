@@ -34,6 +34,16 @@ const BAGIAN = {
     kolom: [['Nama', m => `${m.sapaan} ${m.nama}`], ['Jabatan', m => m.jabatan], ['Kode BC', m => m.kode]],
     isi: m => [pilahSapaan(m.sapaan), isian('nama', 'Nama', { value: m.nama }), isian('jabatan', 'Jabatan', { value: m.jabatan ?? 'Senior Sales' }), isian('kode', 'Kode BC', { value: m.kode, placeholder: 'SALES-NAMA' })]
   },
+  jabatan: {
+    judul: 'Jabatan', tambah: 'Tambah jabatan', nama: m => m.nama,
+    kolom: [['Indonesia', m => m.nama], ['Inggris', m => m.en || m.nama]],
+    isi: m => [isian('nama', 'Indonesia', { value: m.nama }), isian('en', 'Inggris', { value: m.en })]
+  },
+  pola: {
+    judul: 'Opsi termin', nama: m => m.nama,
+    kolom: [['Nama', m => m.nama], ['Isi', m => m.termin.map(t => `${String(t.persen).replace('.', ',')}% ${t.id}`).join('; ')]],
+    isi: m => [isian('nama', 'Nama', { value: m.nama })]
+  },
   termin: {
     judul: 'Kalimat termin', tambah: 'Tambah kalimat', nama: m => m.nama,
     kolom: [['Nama', m => m.nama], ['Indonesia', m => m.id], ['Inggris', m => m.en]],
@@ -82,7 +92,7 @@ const gambar = () => {
     onclick: () => { kini = k; history.replaceState(null, '', '#' + k); gambar(); }
   })));
   const b = BAGIAN[kini];
-  $('aksi').replaceChildren(el('button', { type: 'button', className: 'btn utama', textContent: b.tambah, onclick: () => buka() }));
+  $('aksi').replaceChildren(...(b.tambah ? [el('button', { type: 'button', className: 'btn utama', textContent: b.tambah, onclick: () => buka() })] : []));
   const kolom = b.utama && data[kini].length > 1 ? [...b.kolom, ['', m => m.utama ? 'Utama' : '']] : b.kolom;
   $('isi').replaceChildren(el('table', { className: 'tabel' },
     el('thead', {}, el('tr', {}, ...kolom.map(([t]) => el('th', { textContent: t })))),
