@@ -7,18 +7,29 @@
 {% block kelas %}penuh{% endblock %}
 {% block isi %}
 <main class="unggah">
-  <div class="kusen">
-    <div class="panel"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="100"/><polyline points="0,0 100,50 0,100"/></svg></div>
-    <div class="panel tengah">
-      <h1>Tarik PDF CO ke sini</h1>
+  <img class="pintu" src="{{ url_for('static', filename='pintu.webp', v=versi) }}" alt="" width="2000" height="1128">
+  <h1>Upload CO</h1>
+  <div class="mulai">
+    <div class="kotak tarik">
+      <p>Tarik PDF CO ke sini</p>
       <button type="button" class="btn utama besar" id="pilih">Pilih file</button>
-      <form id="formSo" novalidate>
-        <label for="noSo">atau pakai No. SO</label>
-        <div><input id="noSo" name="no_so" placeholder="SE26L012" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn">Buka</button></div>
-        <p class="salah" role="alert"></p>
-      </form>
     </div>
-    <div class="panel"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="100"/><polyline points="100,0 0,50 100,100"/></svg></div>
+    <form class="kotak" id="formSo" novalidate>
+      <label for="noSo">Pakai No. SO</label>
+      <div><input id="noSo" name="no_so" placeholder="SE26L012" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn besar">Buka</button></div>
+      <p class="salah" role="alert"></p>
+    </form>
   </div>
+  {% if baris %}
+  <section class="kotak terakhir">
+    <h2>Terakhir dikerjakan</h2>
+    <ul>
+    {% for b in baris %}
+      <li><a href="/co/{{ b.id }}"><b>{{ b.pihak or 'Tanpa nama' }}</b><span>{{ b.no_co or b.no_so or 'Tanpa nomor' }}</span></a></li>
+    {% endfor %}
+    </ul>
+    <a class="btn" href="/co">Semua CO</a>
+  </section>
+  {% endif %}
 </main>
 {% endblock %}
