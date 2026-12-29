@@ -56,7 +56,7 @@ const hitungTermin = () => {
     sisa -= bagian;
     x.textContent = nilai ? angka(bagian) : '';
   });
-  const nada = ['#000', '#5c5c59', '#979792', '#bdbdb8'];
+  const nada = ['#16a34a', '#5cc585', '#9bdcb4', '#c9edd6'];
   $('bilah').replaceChildren(...termin.map((t, i) => el('span', { style: `flex: ${Math.max(Number(t.persen) || 0, 0)} 0 0; background: ${nada[Math.min(i, 3)]}` })),
     ...(jumlah < 99.999 ? [el('span', { className: 'sisa', style: `flex: ${100 - jumlah} 0 0` })] : []));
   $('jumlah').textContent = !termin.length ? '' : !pas ? `Total ${persen(jumlah)}%, harus 100%` : termin.some(t => !(Number(t.persen) > 0)) ? 'Isi persennya' : '';
