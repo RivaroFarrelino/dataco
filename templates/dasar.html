@@ -2,9 +2,10 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block judul %}Data CO{% endblock %}</title>
 <link rel="icon" href="{{ url_for('static', filename='logo.svg', v=versi) }}">
+<link rel="preload" href="{{ url_for('static', filename='vendor/archivo.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=versi) }}">
 <script type="importmap">{"imports": {"umum": "{{ url_for('static', filename='umum.js', v=versi) }}"}}</script>
 {% if user %}<script type="speculationrules">{"prefetch": [{"where": {"or": [{"href_matches": "/"}, {"href_matches": "/co"}, {"href_matches": "/co/:id(\\d+)"}, {"href_matches": "/master"}]}, "eagerness": "moderate"}]}</script>{% endif %}
@@ -12,15 +13,15 @@
 </head>
 <body class="{% block kelas %}{% endblock %}">
 {% block bar %}
-<header class="bar">
-  <a class="merek" href="/"><img src="{{ url_for('static', filename='logo.svg', v=versi) }}" alt="" width="24" height="24">Data CO</a>
+<header class="rel">
+  <a class="merek" href="/" aria-label="Data CO"><img src="{{ url_for('static', filename='logo.svg', v=versi) }}" alt="" width="40" height="40"></a>
   <nav>
-    <a href="/" {% if halaman == 'upload' %}aria-current="page"{% endif %}>Upload</a>
-    <a href="/co" {% if halaman == 'daftar' %}aria-current="page"{% endif %}>Daftar CO</a>
-    <a href="/master" {% if halaman == 'master' %}aria-current="page"{% endif %}>Master data</a>
+    <a href="/" {% if halaman == 'upload' %}aria-current="page"{% endif %}><i><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3.5M6 7l4-4 4 4M3.5 12.5v4h13v-4"/></svg></i>Upload</a>
+    <a href="/co" {% if halaman == 'daftar' %}aria-current="page"{% endif %}><i><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 2.5h8l3 3v12h-11zM12 2.5V6h3.5M7.5 10h5M7.5 13.5h5"/></svg></i>Daftar CO</a>
+    <a href="/master" {% if halaman == 'master' %}aria-current="page"{% endif %}><i><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h6M13 5.5h4M3 14.5h4M11 14.5h6M9 3.5h4v4H9zM7 12.5h4v4H7z"/></svg></i>Master</a>
   </nav>
   <details class="akun">
-    <summary>{{ user.nama }}</summary>
+    <summary><i>{{ user.nama[:1] | upper }}</i>{{ user.nama }}</summary>
     <div>
       <button type="button" id="gantiSandi">Ganti kata sandi</button>
       <form method="post" action="/keluar"><button>Keluar</button></form>
