@@ -6,6 +6,8 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+COPY huruf.py .
+RUN python huruf.py
 COPY app.py arsip.py bc.py co.py db.py pindai.py spk.py ./
 COPY dokumen dokumen
 COPY templates templates
