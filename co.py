@@ -16,7 +16,7 @@ UANG = re.compile(r'\d{1,3}(?:\.\d{3})+|\d+')
 BULAN = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'mei': 5, 'may': 5, 'jun': 6, 'jul': 7, 'agu': 8, 'aug': 8, 'ags': 8, 'sep': 9, 'okt': 10,
          'oct': 10, 'nov': 11, 'des': 12, 'dec': 12}
 BESAR = {'RT', 'RW', 'PT', 'CV', 'DKI', 'DIY', 'NTB', 'NTT', 'BSD', 'PIK', 'KM', 'HR', 'TB', 'UD', 'TBK', 'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII'}
-TERMIN_BC = {'50-50BD': [(50, 'DP'), (50, 'sebelum barang dikirim')], 'DP30B': [(30, 'DP'), (20, 'sebelum produksi'), (50, 'sebelum barang dikirim')]}
+TERMIN_BC = {'DP30B': [30, 20, 50]}
 KOSONG = {'jenis': 'perorangan', 'perusahaan': '', 'sapaan': '', 'nama': '', 'jabatan': '', 'alamat': '', 'no_co': '', 'tgl_co': '', 'proyek': '',
           'lokasi': '', 'nilai': None, 'termin': [], 'phone': '', 'fax': '', 'hp': '', 'email': '', 'up': ''}
 NAMA_FIELD = {'jenis': 'Jenis', 'perusahaan': 'Nama PT/CV', 'sapaan': 'Bapak/Ibu', 'nama': 'Nama', 'jabatan': 'Jabatan', 'alamat': 'Alamat',
@@ -176,15 +176,31 @@ def kota_so(so, *contoh):
     return rapikan(', '.join(x for x in (kota, prov) if x), *contoh)
 
 
+def pola_termin(persen):
+    akhir = 'setelah pemasangan' if len(persen) > 1 and persen[-1] <= 10 else 'sebelum barang dikirim'
+    tengah = {1: ['DP'], 2: ['DP', akhir], 3: ['DP', 'sebelum barang dikirim' if akhir == 'setelah pemasangan' else 'sebelum produksi', akhir],
+              4: ['DP', 'sebelum produksi', 'sebelum barang dikirim', 'setelah pemasangan']}
+    return tengah.get(len(persen), [''] * len(persen))
+
+
+def termin_bc(kode):
+    kode = (kode or '').upper()
+    persen = TERMIN_BC.get(kode) or [int(x) for x in re.findall(r'\d+', kode)] or ([100] if 'FULL' in kode else [])
+    return [[p, t] for p, t in zip(persen, pola_termin(persen))] if persen and sum(persen) == 100 and all(persen) else []
+
+
 def susun_termin(daftar, kalimat):
     hasil = []
-    for persen, teks in daftar:
-        rendah = re.sub(r'\s+', ' ', teks).strip().lower()
-        cocok = next((k for k in kalimat if any(re.search(rf'\b{re.escape(x.strip().lower())}\b', rendah) for x in k['kata'].split(',') if x.strip())), None)
+    pola = pola_termin([p for p, _ in daftar])
+    for i, (persen, teks) in enumerate(daftar):
+        teks = re.sub(r'\s+', ' ', teks).strip(' .;,')
+        if not teks or re.fullmatch(r'(pelunasan|sisa|sisanya|balance)', teks, re.I):
+            teks = pola[i]
+        cocok = next((k for k in kalimat if any(re.search(rf'\b{re.escape(x.strip().lower())}\b', teks.lower()) for x in k['kata'].split(',') if x.strip())), None)
         if cocok:
-            hasil.append({'persen': persen, 'kalimat': cocok['id_master'], 'id': cocok['id'], 'en': cocok['en'], 'dp': bool(cocok.get('dp'))})
+            isi = 'setelah pemasangan selesai' if len(daftar) == 2 and cocok['id'] == 'setelah selesai pemasangan' else cocok['id']
+            hasil.append({'persen': persen, 'kalimat': cocok['id_master'], 'id': isi, 'en': cocok['en'], 'dp': bool(cocok.get('dp'))})
         else:
-            teks = teks.strip()
             hasil.append({'persen': persen, 'kalimat': None, 'id': teks[:1].lower() + teks[1:], 'en': '', 'dp': False})
     return hasil
 
@@ -211,7 +227,7 @@ def usulan(pdf, so, kalimat):
     u['proyek'] = pdf.get('proyek') or ''
     u['lokasi'] = (pdf.get('lokasi') or '').rstrip('. ') or kota_so(so, pdf.get('alamat'))
     u['nilai'] = int(round(float(so.get('Contract_Amount') or 0))) or pdf.get('nilai')
-    u['termin'] = susun_termin(pdf.get('termin') or TERMIN_BC.get((so.get('Payment_Terms_Code') or '').upper(), []), kalimat)
+    u['termin'] = susun_termin(pdf.get('termin') or termin_bc(so.get('Payment_Terms_Code')), kalimat)
     u['phone'] = (so.get('Sell_to_Phone_No') or '').strip()
     u['hp'] = (so.get('SellToMobilePhoneNo') or '').strip()
     u['email'] = (so.get('Sell_to_E_Mail') or '').strip()
@@ -271,7 +287,7 @@ def pilihan(isi, pdf, so):
     pdf, so, hasil = pdf or {}, so or {}, {}
     tgl = so.get('Document_Date') or ''
     for k, daftar in {
-        'tgl_co': [('CO', pdf['tgl_co'])] if pdf.get('tgl_co') else [('BC', tgl if tgl > '0001-01-01' else '')],
+        'tgl_co': [('CO', pdf['tgl_co'])] if pdf.get('tgl_co') and not pdf.get('scan') else [('CO', pdf.get('tgl_co')), ('BC', tgl if tgl > '0001-01-01' else '')],
         'nilai': [('CO', pdf.get('nilai')), ('BC', int(round(float(so.get('Contract_Amount') or 0))))],
         'lokasi': [('CO', (pdf.get('lokasi') or '').rstrip('. ')), ('BC', kota_so(so, pdf.get('alamat')))],
         'proyek': [('CO', pdf.get('proyek'))]
