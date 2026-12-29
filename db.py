@@ -122,6 +122,7 @@ def naikkan(c):
     if not c.fetchone()['n']:
         c.execute('ALTER TABLE berkas ADD drive_nama VARCHAR(400) NULL AFTER drive')
         log.info('kolom drive_nama ditambahkan')
+    c.execute("UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive_nama = NULL WHERE c.no_so <> '' AND b.drive_nama NOT LIKE 'Nomor SO %'")
     c.execute('INSERT IGNORE INTO nomor (tahun, bulan, kode, urut, kunci) SELECT spk_tahun, spk_bulan, spk_kode, spk_urut, kunci FROM co WHERE spk_urut IS NOT NULL')
     c.execute('SELECT id, isi, dasar, pdf FROM co WHERE spk_urut IS NULL AND pdf IS NOT NULL AND so IS NOT NULL')
     for r in c.fetchall():
