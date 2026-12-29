@@ -1,4 +1,4 @@
-import { $, api, el, jejak, kabar, tanya } from './umum.js';
+import { $, api, el, jejak, kabar, tanya } from 'umum';
 
 const { co: awal, master } = JSON.parse($('data').textContent);
 const form = $('isian');
@@ -180,7 +180,7 @@ const simpan = async () => {
   }
 };
 
-const ubah = (isi, tunda = 550) => {
+const ubah = (isi, tunda = 300) => {
   Object.assign(antre, structuredClone(isi));
   clearTimeout(jam);
   jam = setTimeout(() => simpan().catch(() => {}), tunda);
@@ -208,7 +208,8 @@ form.addEventListener('input', e => {
     return;
   }
   const isi = ['penandatangan', 'rekening', 'sales'].includes(name) ? Number(value) || null : value;
-  if (name === 'urut') { if (digit(value)) ubah({ urut: digit(value) }, 700); return; }
+  tampilLangsung(name, value);
+  if (name === 'urut') { if (digit(value)) ubah({ urut: digit(value) }, 600); return; }
   co.isi[name] = isi;
   ubah({ [name]: isi }, e.target.tagName === 'SELECT' || e.target.type === 'radio' ? 0 : undefined);
 });
@@ -242,6 +243,7 @@ const ambilSo = async () => {
   try {
     await simpan();
     const h = await api('POST', `/api/co/${co.id}/so`, { no_so: kolom.no_so.value });
+    master.sales = h.sales;
     terima(h.co, true);
     kabar(h.berubah.length ? `Diperbarui: ${h.berubah.join(', ')}` : 'Data BC sudah sama');
     lihat();
@@ -324,7 +326,10 @@ const lihat = async () => {
   const mulai = performance.now();
   try {
     pdfjs ??= import('./vendor/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href; return m; });
-    const [m, r] = await Promise.all([pdfjs, fetch(`/api/co/${co.id}/pratinjau`, { signal: batal.signal })]);
+    const awal = window.pratinjauAwal;
+    window.pratinjauAwal = null;
+    const [m, r] = await Promise.all([pdfjs, awal?.then(x => x ?? Promise.reject(new Error('pratinjau'))) ?? fetch(`/api/co/${co.id}/pratinjau`, { signal: batal.signal })]);
+    if (urut !== nomor || r.status === 409) return;
     if (!r.ok) throw new Error('pratinjau ' + r.status);
     const data = new Uint8Array(await r.arrayBuffer());
     if (urut !== nomor) return;
@@ -362,7 +367,7 @@ const susun = async (pdf, urut) => {
     const [, , w, t] = h.view;
     const x = lembar.children[i] ?? lembar.appendChild(el('div', { className: 'lembar', data: { hal: i + 1 } }));
     x.style.aspectRatio = `${w} / ${t}`;
-    x.querySelectorAll('.titik').forEach(k => k.remove());
+    x.querySelectorAll('.titik, .hidup').forEach(k => k.remove());
     x.append(...tanda[i].filter(a => (a.url ?? a.unsafeUrl)?.startsWith('https://isian/')).map(a => {
       const nama = (a.url ?? a.unsafeUrl).slice(14).replace(/\/$/, '');
       const [x1, y1, x2, y2] = a.rect;
@@ -372,6 +377,45 @@ const susun = async (pdf, urut) => {
     }));
     pengamat.observe(x);
   });
+};
+
+const TEKS_LANGSUNG = {
+  nama: v => v, perusahaan: v => `${co.isi.jenis}. ${v}`, alamat: v => v, proyek: v => v, lokasi: v => v.replace(/[. ]+$/, ''), no_co: v => v,
+  hp: v => v || '-', phone: v => v || '-', fax: v => v || '-', email: v => v || '-', up: v => v || '-',
+  urut: v => (digit(v) ? String(digit(v)).padStart(3, '0') + $('ekor').textContent : '')
+};
+const tampilLangsung = (nama, nilai) => {
+  const teks = TEKS_LANGSUNG[nama]?.(nilai.replace(/\s+/g, ' ').trim());
+  if (!teks) return;
+  const letak = x => ['left', 'top', 'width', 'height'].map(k => parseFloat(x.style[k]));
+  for (const x of lembar.children) {
+    const titik = [...x.querySelectorAll(`.titik[data-nama="${nama === 'urut' ? 'no_spk' : nama}"]`)].map(k => ({ k, p: letak(k) }));
+    if (!titik.length) continue;
+    x.querySelectorAll('.hidup').forEach(k => k.remove());
+    for (const sisi of [titik.filter(t => t.p[0] < 48.5), titik.filter(t => t.p[0] >= 48.5)]) {
+      sisi.sort((a, b) => a.p[1] - b.p[1] || a.p[0] - b.p[0]);
+      const kelompok = [];
+      for (const t of sisi) {
+        const akhir = kelompok.at(-1)?.at(-1);
+        if (akhir && t.p[1] - akhir.p[1] < 2.2 && nama !== 'urut') kelompok.at(-1).push(t);
+        else kelompok.push([t]);
+      }
+      for (const g of kelompok) {
+        const kiri = Math.min(...g.map(t => t.p[0]));
+        const [x0, y0, , t0] = g[0].p;
+        g.forEach(t => t.k.classList.add('tutup'));
+        const kotak = el('div', { className: 'hidup' }, el('span', { textContent: teks }));
+        const tinggiHal = x.clientHeight;
+        const huruf = nama === 'urut' ? 12 : 11;
+        const garis = huruf * 1.2207;
+        Object.assign(kotak.style, {
+          left: kiri + '%', top: y0 + (t0 - garis / 7.92) / 2 + '%', width: (nama === 'urut' ? 40 : (x0 < 48.5 ? 48.6 : 90) - kiri) + '%',
+          textIndent: (x0 - kiri) / 100 * x.clientWidth + 'px', fontSize: tinggiHal * huruf / 792 + 'px', lineHeight: tinggiHal * garis / 792 + 'px', fontWeight: nama === 'urut' ? 700 : ''
+        });
+        x.append(kotak);
+      }
+    }
+  }
 };
 
 const cat = async (pdf, x, urut) => {
@@ -409,9 +453,32 @@ const tuju = nama => {
   x.select?.();
 };
 
+const cariBc = async () => {
+  if (co.bc || !(co.no_so || co.isi.no_co)) return;
+  $('status').textContent = 'Mengambil data BC';
+  try {
+    const h = await api('POST', `/api/co/${co.id}/bc`);
+    if (h.co) {
+      const termin = JSON.stringify(co.isi.termin);
+      master.sales = h.sales;
+      terima(h.co);
+      kolom.no_so.value = co.no_so;
+      pilihanMaster();
+      if (JSON.stringify(co.isi.termin) !== termin && !$('termin').contains(document.activeElement)) gambarTermin();
+      if (h.berubah.length) kabar(`Diperbarui: ${h.berubah.join(', ')}`);
+      lihat();
+    }
+  } catch (e) {
+    kabar(e.message);
+  }
+  if ($('status').textContent === 'Mengambil data BC') $('status').textContent = '';
+};
+
 isiForm();
 gambarSaran();
 gambarStatus();
 lihat();
+cariBc();
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 document.fonts?.ready.then(() => form.querySelectorAll('textarea').forEach(tinggi));
 window.addEventListener('resize', () => form.querySelectorAll('textarea').forEach(tinggi));
