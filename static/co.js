@@ -1,4 +1,4 @@
-import { $, api, el, jejak, kabar, tanya } from 'umum';
+import { $, api, el, isian, jejak, kabar, tanya } from 'umum';
 
 const { co: awal, master } = JSON.parse($('data').textContent);
 const form = $('isian');
@@ -25,7 +25,7 @@ const bacaHari = teks => {
 const tulis = { nilai: angka, tgl_co: v => v && hari(v), tgl_spk: v => v && hari(v) };
 const wadah = nama => nama === 'termin' ? $('termin') : form.querySelector(`[data-nama="${nama}"]`) ?? kolom[nama]?.closest?.('.field');
 const masukan = nama => {
-  if (nama === 'no_spk') return kolom.urut;
+  if (nama === 'no_spk') return kolom.tgl_spk;
   if (nama === 'termin') return $('termin').querySelector('input');
   const x = kolom[nama];
   return x instanceof RadioNodeList ? [...x].find(r => r.checked) ?? x[0] : x;
@@ -46,6 +46,21 @@ const pilihanMaster = () => {
   }
 };
 
+const samaPola = p => p.termin.length === co.isi.termin.length && p.termin.every((t, i) => Number(t.persen) === Number(co.isi.termin[i].persen) && t.id === co.isi.termin[i].id && t.en === co.isi.termin[i].en);
+const tandaiPola = () => {
+  const cocok = master.pola.find(samaPola);
+  [...$('pola').children].forEach(x => x.setAttribute('aria-pressed', x.dataset.pola === String(cocok?.id_master ?? '')));
+  const jumlah = co.isi.termin.reduce((a, t) => a + (Number(t.persen) || 0), 0);
+  $('simpanPola').hidden = !!cocok || Math.abs(jumlah - 100) > .001 || co.isi.termin.some(t => !t.id || !t.en || !(Number(t.persen) > 0));
+};
+const gambarPola = () => {
+  $('pola').replaceChildren(...master.pola.map(p => el('button', {
+    type: 'button', textContent: p.nama, data: { pola: p.id_master },
+    onclick: () => { co.isi.termin = structuredClone(p.termin); gambarTermin(); sorot('termin'); ubah({ termin: co.isi.termin }, 0); }
+  })), el('button', { type: 'button', textContent: 'Custom', data: { pola: '' }, onclick: () => $('termin').querySelector('input')?.select() }));
+  tandaiPola();
+};
+
 const hitungTermin = () => {
   const { termin, nilai } = co.isi;
   const jumlah = termin.reduce((a, t) => a + (Number(t.persen) || 0), 0);
@@ -59,6 +74,7 @@ const hitungTermin = () => {
   const nada = ['#16a34a', '#5cc585', '#9bdcb4', '#c9edd6'];
   $('bilah').replaceChildren(...termin.map((t, i) => el('span', { style: `flex: ${Math.max(Number(t.persen) || 0, 0)} 0 0; background: ${nada[Math.min(i, 3)]}` })),
     ...(jumlah < 99.999 ? [el('span', { className: 'sisa', style: `flex: ${100 - jumlah} 0 0` })] : []));
+  tandaiPola();
   $('jumlah').textContent = !termin.length ? '' : !pas ? `Total ${persen(jumlah)}%, harus 100%` : termin.some(t => !(Number(t.persen) > 0)) ? 'Isi persennya' : '';
   return jumlah;
 };
@@ -104,9 +120,9 @@ const gambarSaran = () => {
     for (const { asal, nilai } of daftar) {
       const teks = nama === 'nilai' ? 'Rp ' + angka(nilai) : nama === 'tgl_co' ? hari(nilai) : nilai;
       wadah(nama)?.append(el('button', {
-        type: 'button', className: 'saran', textContent: `${asal}: ${teks}`, title: teks,
+        type: 'button', className: 'saran', title: teks,
         onclick: e => { e.preventDefault(); co.isi[nama] = nilai; isiForm([nama]); ubah({ [nama]: nilai }, 0); }
-      }));
+      }, el('b', { textContent: asal }), el('span', { textContent: teks }), el('em', { textContent: 'Pakai' })));
     }
   }
 };
@@ -122,8 +138,9 @@ const gambarStatus = () => {
   $('kedudukan').hidden = !tanpaAlamat.has(co.isi.rekening);
   $('kedudukan').firstElementChild.textContent = `Alamat ${master.rekening.find(m => m.id_master === co.isi.rekening)?.nama ?? 'pihak kedua'}`;
   if (document.activeElement !== kolom.kedudukan) { kolom.kedudukan.value = co.kedudukan; tinggi(kolom.kedudukan); }
-  $('ekor').textContent = co.no_spk.replace(/^\d+/, '');
-  if (document.activeElement !== kolom.urut) kolom.urut.value = co.urut ? String(co.urut).padStart(3, '0') : '';
+  $('noSpk').textContent = co.no_spk;
+  $('salesJabatan').replaceChildren($('salesJabatan').firstElementChild, ...[...new Set(['Senior Sales', 'Sales', co.sales_jabatan])].map(v =>
+    el('label', {}, el('input', { type: 'radio', name: 'sales_jabatan', value: v, checked: v === co.sales_jabatan }), v)));
   document.querySelectorAll('.isian section').forEach((x, i) => {
     const ada = !!x.querySelector('.perlu') || (co.kurang.includes('termin') && x.contains($('termin')));
     x.classList.toggle('kurang', ada);
@@ -138,11 +155,12 @@ const isiForm = hanya => {
   for (const [nama, nilai] of Object.entries(co.isi)) {
     if (hanya && !hanya.includes(nama)) continue;
     const x = kolom[nama];
-    if (!x || ['penandatangan', 'rekening', 'sales'].includes(nama)) continue;
+    if (!x || ['penandatangan', 'rekening', 'sales', 'sales_jabatan'].includes(nama)) continue;
     if (x instanceof RadioNodeList) x.forEach(r => { r.checked = r.value === nilai; });
     else if (x !== document.activeElement || hanya) x.value = (tulis[nama] ?? (v => v ?? ''))(nilai) ?? '';
   }
   if (!hanya || hanya.includes('termin')) gambarTermin();
+  if (!hanya) gambarPola();
   if (!hanya) { kolom.no_so.value = co.no_so; pilihanMaster(); }
   hitungTermin();
   form.querySelectorAll('textarea').forEach(tinggi);
@@ -218,16 +236,14 @@ form.addEventListener('input', e => {
   }
   const isi = ['penandatangan', 'rekening', 'sales'].includes(name) ? Number(value) || null : value;
   tampilLangsung(name, value);
-  if (name === 'urut') { if (digit(value)) ubah({ urut: digit(value) }, 600); return; }
   co.isi[name] = isi;
   ubah({ [name]: isi }, e.target.tagName === 'SELECT' || e.target.type === 'radio' ? 0 : undefined);
 });
 form.addEventListener('focusin', e => {
-  if (!e.target.closest('#termin') && e.target.name) sorot(e.target.name === 'urut' ? 'no_spk' : e.target.name);
+  if (!e.target.closest('#termin') && e.target.name) sorot(e.target.name);
 });
 form.addEventListener('focusout', e => {
   if (['tgl_co', 'tgl_spk'].includes(e.target.name)) e.target.value = tulis.tgl_co(co.isi[e.target.name]) || '';
-  if (e.target.name === 'urut') e.target.value = co.urut ? String(digit(e.target.value) || co.urut).padStart(3, '0') : '';
 });
 form.querySelectorAll('.tanggal').forEach(x => {
   const [teks, pilih] = [x.querySelector('[name]'), x.querySelector('.pemilih')];
@@ -244,6 +260,57 @@ $('tambahTermin').onclick = () => {
   ubah({ termin: co.isi.termin });
   $('termin').lastElementChild.querySelector('input').select();
 };
+
+$('simpanPola').onclick = () => tanya('Simpan sebagai opsi', [isian('nama', 'Nama', { value: co.isi.termin.map(t => persen(t.persen)).join('/') })], [['Batal', ''], ['Simpan', 'utama', async f => {
+  master.pola = (await api('POST', '/api/master/pola', { nama: f.elements.nama.value, termin: co.isi.termin })).pola;
+  gambarPola();
+}]]);
+
+const opsi = $('opsiJabatan');
+let disorot = -1;
+const tutupOpsi = () => { opsi.hidden = true; disorot = -1; kolom.jabatan.setAttribute('aria-expanded', 'false'); };
+const bukaOpsi = saring => {
+  const teks = kolom.jabatan.value.trim();
+  const sama = m => m.nama.toLowerCase() === teks.toLowerCase();
+  const pilih = v => { kolom.jabatan.value = v; kolom.jabatan.dispatchEvent(new Event('input', { bubbles: true })); tutupOpsi(); };
+  const tambah = async () => {
+    pilih(teks);
+    try {
+      master.jabatan = (await api('POST', '/api/master/jabatan', { nama: teks })).jabatan;
+      kabar(`${teks} ditambahkan`);
+    } catch (e) {
+      kabar(e.message);
+    }
+  };
+  opsi.replaceChildren(...master.jabatan.filter(m => !saring || m.nama.toLowerCase().includes(teks.toLowerCase())).map(m =>
+    el('button', { type: 'button', tabIndex: -1, role: 'option', 'aria-selected': sama(m), textContent: m.nama, onclick: () => pilih(m.nama) })),
+  ...(teks && !master.jabatan.some(sama) ? [el('button', { type: 'button', tabIndex: -1, role: 'option', className: 'tambah', textContent: `Tambah “${teks}”`, onclick: tambah })] : []));
+  disorot = -1;
+  opsi.hidden = !opsi.children.length;
+  opsi.scrollIntoView({ block: 'nearest' });
+  kolom.jabatan.setAttribute('aria-expanded', String(!opsi.hidden));
+};
+opsi.onmousedown = e => e.preventDefault();
+form.querySelector('.kombo .buka').onmousedown = e => {
+  e.preventDefault();
+  if (!opsi.hidden) return tutupOpsi();
+  kolom.jabatan.focus();
+  bukaOpsi();
+};
+kolom.jabatan.addEventListener('click', () => { if (opsi.hidden) bukaOpsi(); });
+kolom.jabatan.addEventListener('input', e => { if (e.isTrusted) bukaOpsi(true); });
+kolom.jabatan.addEventListener('blur', tutupOpsi);
+kolom.jabatan.addEventListener('keydown', e => {
+  if (e.key === 'Escape') return tutupOpsi();
+  if (e.key === 'Enter' && !opsi.hidden) { e.preventDefault(); return disorot >= 0 ? opsi.children[disorot].click() : tutupOpsi(); }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  if (opsi.hidden) bukaOpsi();
+  const n = opsi.children.length;
+  disorot = e.key === 'ArrowDown' ? (disorot + 1) % n : (disorot <= 0 ? n : disorot) - 1;
+  [...opsi.children].forEach((x, i) => x.classList.toggle('sorot', i === disorot));
+  opsi.children[disorot].scrollIntoView({ block: 'nearest' });
+});
 
 const ambilSo = async () => {
   const tempat = kolom.no_so.closest('.so');
@@ -287,6 +354,7 @@ const unduh = async (tombol, jenis) => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     terima(await api('PATCH', '/api/co/' + co.id, {}));
+    if (co.isi.jabatan && !master.jabatan.some(m => m.nama.toLowerCase() === co.isi.jabatan.toLowerCase())) master.jabatan.push({ nama: co.isi.jabatan });
     if (co.no_spk !== tadi) { kabar(`No. SPK menjadi ${co.no_spk}`); lihat(); }
     $('status').textContent = 'Tersimpan';
   } catch (e) {
@@ -390,15 +458,14 @@ const susun = async (pdf, urut) => {
 
 const TEKS_LANGSUNG = {
   nama: v => v, perusahaan: v => `${co.isi.jenis}. ${v}`, alamat: v => v, proyek: v => v, lokasi: v => v.replace(/[. ]+$/, ''), no_co: v => v,
-  hp: v => v || '-', phone: v => v || '-', fax: v => v || '-', email: v => v || '-', up: v => v || '-',
-  urut: v => (digit(v) ? String(digit(v)).padStart(3, '0') + $('ekor').textContent : '')
+  hp: v => v || '-', phone: v => v || '-', fax: v => v || '-', email: v => v || '-', up: v => v || '-'
 };
 const tampilLangsung = (nama, nilai) => {
   const teks = TEKS_LANGSUNG[nama]?.(nilai.replace(/\s+/g, ' ').trim());
   if (!teks) return;
   const letak = x => ['left', 'top', 'width', 'height'].map(k => parseFloat(x.style[k]));
   for (const x of lembar.children) {
-    const titik = [...x.querySelectorAll(`.titik[data-nama="${nama === 'urut' ? 'no_spk' : nama}"]`)].map(k => ({ k, p: letak(k) }));
+    const titik = [...x.querySelectorAll(`.titik[data-nama="${nama}"]`)].map(k => ({ k, p: letak(k) }));
     if (!titik.length) continue;
     x.querySelectorAll('.hidup').forEach(k => k.remove());
     for (const sisi of [titik.filter(t => t.p[0] < 48.5), titik.filter(t => t.p[0] >= 48.5)]) {
@@ -406,7 +473,7 @@ const tampilLangsung = (nama, nilai) => {
       const kelompok = [];
       for (const t of sisi) {
         const akhir = kelompok.at(-1)?.at(-1);
-        if (akhir && t.p[1] - akhir.p[1] < 2.2 && nama !== 'urut') kelompok.at(-1).push(t);
+        if (akhir && t.p[1] - akhir.p[1] < 2.2) kelompok.at(-1).push(t);
         else kelompok.push([t]);
       }
       for (const g of kelompok) {
@@ -415,11 +482,10 @@ const tampilLangsung = (nama, nilai) => {
         g.forEach(t => t.k.classList.add('tutup'));
         const kotak = el('div', { className: 'hidup' }, el('span', { textContent: teks }));
         const tinggiHal = x.clientHeight;
-        const huruf = nama === 'urut' ? 12 : 11;
-        const garis = huruf * 1.2207;
+        const garis = 11 * 1.2207;
         Object.assign(kotak.style, {
-          left: kiri + '%', top: y0 + (t0 - garis / 7.92) / 2 + '%', width: (nama === 'urut' ? 40 : (x0 < 48.5 ? 48.6 : 90) - kiri) + '%',
-          textIndent: (x0 - kiri) / 100 * x.clientWidth + 'px', fontSize: tinggiHal * huruf / 792 + 'px', lineHeight: tinggiHal * garis / 792 + 'px', fontWeight: nama === 'urut' ? 700 : ''
+          left: kiri + '%', top: y0 + (t0 - garis / 7.92) / 2 + '%', width: (x0 < 48.5 ? 48.6 : 90) - kiri + '%',
+          textIndent: (x0 - kiri) / 100 * x.clientWidth + 'px', fontSize: tinggiHal * 11 / 792 + 'px', lineHeight: tinggiHal * garis / 792 + 'px'
         });
         x.append(kotak);
       }
@@ -440,6 +506,7 @@ const cat = async (pdf, x, urut) => {
 
 const sorot = nama => {
   if (nama === 'jenis') nama = 'perusahaan';
+  if (nama === 'sales_jabatan') nama = 'sales';
   aktif = nama;
   lembar.querySelectorAll('.titik').forEach(x => x.classList.toggle('aktif', x.dataset.nama === nama));
   if (!layar.offsetParent) return;
