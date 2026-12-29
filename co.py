@@ -240,7 +240,7 @@ def usulan(pdf, so, kalimat):
         u['perusahaan'], u['jabatan'] = nama, 'Direktur'
     u['alamat'] = rapikan(alamat_so(so), pdf.get('alamat')) or pdf.get('alamat') or ''
     luar = (so.get('External_Document_No') or '').strip().upper()
-    u['no_co'] = luar if POLA_CO.match(luar) else pdf.get('no_co') or luar
+    u['no_co'] = next((x for x in (pdf.get('no_co') or '', luar) if POLA_CO.match(x)), pdf.get('no_co') or luar)
     tgl = so.get('Document_Date') or ''
     u['tgl_co'] = pdf.get('tgl_co') or (tgl if tgl > '0001-01-01' else '')
     u['proyek'] = pdf.get('proyek') or ''
@@ -308,7 +308,9 @@ def kurang(isi, master):
 def pilihan(isi, pdf, so):
     pdf, so, hasil = pdf or {}, so or {}, {}
     tgl = so.get('Document_Date') or ''
+    luar = (so.get('External_Document_No') or '').strip().upper()
     for k, daftar in {
+        'no_co': [('CO', pdf.get('no_co')), ('BC', luar if POLA_CO.match(luar) else '')],
         'tgl_co': [('CO', pdf['tgl_co'])] if pdf.get('tgl_co') and not pdf.get('scan') else [('CO', pdf.get('tgl_co')), ('BC', tgl if tgl > '0001-01-01' else '')],
         'nilai': [('CO', pdf.get('nilai')), ('BC', int(round(float(so.get('Contract_Amount') or 0))))],
         'lokasi': [('CO', (pdf.get('lokasi') or '').rstrip('. '))],
