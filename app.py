@@ -16,6 +16,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import arsip
 import bc
 import co as pembaca
 import db
@@ -84,7 +85,7 @@ def catat(r):
     r.headers['X-Frame-Options'] = 'SAMEORIGIN'
     r.headers['X-Robots-Tag'] = 'noindex, nofollow'
     if request.endpoint != 'static':
-        r.headers.setdefault('Cache-Control', 'no-store')
+        r.headers.setdefault('Cache-Control', 'private, no-cache' if r.mimetype == 'text/html' else 'no-store')
         if request.endpoint != 'sehat':
             log.info('%s %s %d %d ms', request.method, request.path, r.status_code, (time.monotonic() - g.get('mulai', time.monotonic())) * 1000)
     return r
@@ -253,7 +254,7 @@ def tampil(r):
     isi = r['isi']
     urut, teks = nomor(r)
     master = master_co(isi)
-    return {'id': r['id'], 'no_so': r['no_so'], 'isi': isi, 'urut': urut, 'no_spk': teks, 'kedudukan': master['perusahaan']['kedudukan'], 'kurang': pembaca.kurang(isi, master),
+    return {'id': r['id'], 'no_so': r['no_so'], 'isi': isi, 'urut': urut, 'no_spk': teks, 'kedudukan': master['perusahaan']['kedudukan'], 'bc': bool(r['so']) and not r['so'].get('_ulang'), 'kurang': pembaca.kurang(isi, master),
             'pilihan': pembaca.pilihan(isi, r['pdf'], r['so'])}
 
 
@@ -290,7 +291,7 @@ def cari_so(no_so, no_co):
     return None
 
 
-def masukkan(pdf, so, no_so='', r=None):
+def masukkan(pdf, so, no_so='', r=None, jaga=False):
     dasar = pembaca.usulan(pdf, so, db.master('termin'))
     kunci = pembaca.kunci(dasar['no_co'], (so or {}).get('No') or no_so)
     if not r:
@@ -299,7 +300,7 @@ def masukkan(pdf, so, no_so='', r=None):
     if r:
         pdf, so = pdf or r['pdf'], so or r['so']
         dasar = pembaca.usulan(pdf, so, db.master('termin'))
-        r['isi'], berubah = pembaca.gabung(r['isi'], r['dasar'], dasar)
+        r['isi'], berubah = pembaca.gabung(r['isi'], r['dasar'], dasar, jaga)
         sales = id_sales(so, pdf)
         if sales and (not r['isi'].get('sales') or (so and (r['so'] or {}).get('Salesperson_Code') != so.get('Salesperson_Code'))):
             r['isi']['sales'] = sales
@@ -349,17 +350,42 @@ def unggah():
         m = re.search(r'JBV[./_-](\d+)[./_-]([A-Z])[./_-](\d{1,2})[./_-](\d{4})[./_-]([A-Z]+)', nama, re.I)
         pdf['no_co'] = '/'.join(('JBV',) + m.groups()).upper() if m and not pembaca.kunci(pdf['no_co']).endswith('/'.join(m.groups()).upper()) else pdf['no_co']
     m = pembaca.POLA_SO.search(nama)
-    no_so, so = m.group(1).upper() if m else pdf['no_so'], None
-    try:
-        so = cari_so(no_so, pdf['no_co'])
-    except bc.BcGagal:
-        pesan = '. '.join(x for x in (pesan, 'Data BC belum terambil') if x)
+    no_so = m.group(1).upper() if m else pdf['no_so']
+    with db.kunci('unggah'):
+        r, berubah, baru = catat_unggah(pdf, no_so, cap, nama, data)
+    arsip.colek()
+    return jsonify(id=r['id'], no_co=r['isi']['no_co'] or nama, baru=baru, berubah=berubah, pesan=pesan)
+
+
+def catat_unggah(pdf, no_so, cap, nama, data):
     lama = db.satu("SELECT c.id FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.hash = %s AND c.kunci LIKE 'FILE:%%' LIMIT 1", cap)
     if lama and pdf['no_co'] and db.satu('SELECT id FROM co WHERE kunci = %s', pembaca.kunci(pdf['no_co'])):
         lama = None
-    r, berubah, baru = masukkan(pdf, so, no_so, ambil(lama['id']) if lama else None)
-    db.jalan('REPLACE INTO berkas (co_id, nama, hash, data) VALUES (%s, %s, %s, %s)', r['id'], nama, cap, data)
-    return jsonify(id=r['id'], no_co=r['isi']['no_co'] or nama, baru=baru, berubah=berubah, pesan=pesan)
+    r, berubah, baru = masukkan(pdf, None, no_so, ambil(lama['id']) if lama else None)
+    if r['so']:
+        r['so']['_ulang'] = True
+        simpan(r)
+    db.jalan('INSERT INTO berkas (co_id, nama, hash, data) VALUES (%s, %s, %s, %s) ON DUPLICATE KEY UPDATE '
+             'drive = IF(hash = VALUES(hash), drive, NULL), nama = VALUES(nama), hash = VALUES(hash), data = VALUES(data), diunggah = NOW()', r['id'], nama, cap, data)
+    return r, berubah, baru
+
+
+@app.post('/api/co/<int:co_id>/bc')
+def ambil_bc(co_id):
+    r = ambil(co_id)
+    if r['so'] and not r['so'].get('_ulang'):
+        return jsonify(co=None)
+    try:
+        so = cari_so(r['no_so'], r['isi']['no_co'])
+    except bc.BcGagal:
+        raise Tolak('Data BC belum terambil', kode=502) from None
+    if not so:
+        return jsonify(co=None)
+    with db.kunci(co_id):
+        r = ambil(co_id)
+        pertama = not r['so']
+        r, berubah, _ = masukkan(None, so, '', r, jaga=pertama)
+        return jsonify(co=tampil(r), sales=db.master('sales'), berubah=[] if pertama else berubah)
 
 
 @app.post('/api/so')
@@ -376,7 +402,7 @@ def lewat_so(co_id=None):
     if not hasil:
         raise Tolak(f'{no_so} tidak ada di Business Central', 'no_so', 404)
     r, berubah, baru = masukkan(r['pdf'] if r else None, hasil[0], no_so, r)
-    return jsonify(id=r['id'], no_co=r['isi']['no_co'], baru=baru, berubah=berubah, **({'co': tampil(r)} if co_id else {}))
+    return jsonify(id=r['id'], no_co=r['isi']['no_co'], baru=baru, berubah=berubah, **({'co': tampil(r), 'sales': db.master('sales')} if co_id else {}))
 
 
 @app.get('/co/<int:co_id>')
@@ -405,6 +431,11 @@ def bersih_termin(daftar):
 
 @app.patch('/api/co/<int:co_id>')
 def ubah(co_id):
+    with db.kunci(co_id):
+        return ubah_isi(co_id)
+
+
+def ubah_isi(co_id):
     r, masukan = ambil(co_id), request.get_json(silent=True) or {}
     isi = r['isi']
     if masukan.get('jenis') in ('perorangan', 'PT', 'CV'):
@@ -443,6 +474,8 @@ def ubah(co_id):
             raise Tolak(f"{urut:03d} sudah dipakai {pakai['no_co']}", 'urut', 409)
         r.update(spk_tahun=d[0], spk_bulan=d[1], spk_kode=d[2], spk_urut=urut)
     simpan(r)
+    if 'no_co' in masukan:
+        arsip.colek()
     return jsonify(tampil(r))
 
 
@@ -454,12 +487,12 @@ def hapus(co_id):
     return jsonify(ok=True)
 
 
-def buat_pdf(r, teks, pratinjau):
+def buat_pdf(r, teks, pratinjau, masih=None):
     master = master_co(r['isi'])
     cap = hashlib.sha1(json.dumps([VERSI, r['isi'], teks, master, pratinjau], sort_keys=True).encode()).hexdigest()
     jalur = os.path.join(FOLDER_PDF, cap + '.pdf')
     if not os.path.exists(jalur):
-        data = spk.ke_pdf(spk.buat_docx(r['isi'], teks, master, pratinjau))
+        data = spk.ke_pdf(spk.buat_docx(r['isi'], teks, master, pratinjau), masih)
         sementara = f'{jalur}.{os.getpid()}.{time.monotonic_ns()}'
         with open(sementara, 'wb') as f:
             f.write(data)
@@ -477,7 +510,10 @@ def buat_pdf(r, teks, pratinjau):
 @app.get('/api/co/<int:co_id>/pratinjau')
 def pratinjau(co_id):
     r = ambil(co_id)
-    return Response(buat_pdf(r, nomor(r)[1], True), mimetype='application/pdf')
+    try:
+        return Response(buat_pdf(r, nomor(r)[1], True, lambda: ambil(co_id)['isi'] == r['isi']), mimetype='application/pdf')
+    except spk.Usang:
+        return jsonify(pesan='usang'), 409
 
 
 @app.get('/co/<int:co_id>/unduh.<jenis>')
@@ -599,3 +635,4 @@ def sandi_sendiri():
 
 
 db.siapkan()
+arsip.mulai()
