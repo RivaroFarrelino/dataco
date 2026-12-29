@@ -48,6 +48,8 @@ MASTER = {
     'penandatangan': (('sapaan', 'nama', 'jabatan'), ('nama', 'jabatan')),
     'rekening': (('kode', 'nama', 'perusahaan', 'nomor', 'bank', 'cabang', 'kedudukan', 'alamat', 'phone', 'fax', 'email'), ('kode', 'nama', 'nomor', 'bank', 'cabang')),
     'sales': (('sapaan', 'nama', 'jabatan', 'kode'), ('nama',)),
+    'jabatan': (('nama', 'en'), ('nama',)),
+    'pola': (('nama',), ('nama',)),
     'termin': (('nama', 'kata', 'id', 'en', 'dp'), ('nama', 'id', 'en'))
 }
 gagal_masuk = {}
@@ -200,6 +202,10 @@ def simpan(r):
                  pdf=json.dumps(r['pdf'], ensure_ascii=False) if r['pdf'] else None, so=json.dumps(r['so'], ensure_ascii=False) if r['so'] else None,
                  spk_tahun=r.get('spk_tahun'), spk_bulan=r.get('spk_bulan'), spk_kode=r.get('spk_kode'), spk_urut=r.get('spk_urut'), diubah_oleh=g.user['nama'])
     if r.get('id'):
+        if db.jalan('UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive_nama = NULL WHERE c.id = %s AND c.no_co <> %s', r['id'], nilai['no_co']):
+            arsip.colek()
+        if r.get('spk_urut'):
+            db.jalan('UPDATE nomor SET kunci = %s WHERE tahun = %s AND bulan = %s AND kode = %s AND urut = %s', r['kunci'], r['spk_tahun'], r['spk_bulan'], r['spk_kode'], r['spk_urut'])
         db.jalan(f"UPDATE co SET {', '.join(f'{k} = %s' for k in nilai)} WHERE id = %s", *nilai.values(), r['id'])
     else:
         r['id'] = db.jalan(f"INSERT INTO co ({', '.join(nilai)}) VALUES ({', '.join(['%s'] * len(nilai))})", *nilai.values())
@@ -216,22 +222,31 @@ def terkunci(r):
     return bool(r.get('spk_urut')) and (r['spk_tahun'], r['spk_bulan'], r['spk_kode']) == deret(r)
 
 
+def milik(r, d):
+    n = db.satu('SELECT n.urut FROM nomor n LEFT JOIN co c ON c.spk_tahun = n.tahun AND c.spk_bulan = n.bulan AND c.spk_kode = n.kode AND c.spk_urut = n.urut '
+                'WHERE n.tahun = %s AND n.bulan = %s AND n.kode = %s AND n.kunci = %s AND (c.id IS NULL OR c.id = %s) ORDER BY n.urut DESC LIMIT 1', *d, r['kunci'], r['id'])
+    return n['urut'] if n else None
+
+
 def nomor(r):
     d = deret(r)
     if not d:
-        return 0, ''
-    urut = r['spk_urut'] if terkunci(r) else (
-        db.satu('SELECT MAX(spk_urut) n FROM co WHERE spk_tahun = %s AND spk_bulan = %s AND spk_kode = %s', *d)['n'] or 0) + 1
-    return urut, spk.no_spk(urut, spk.tanggal(r['isi']['tgl_spk']), d[2])
+        return ''
+    urut = r['spk_urut'] if terkunci(r) else milik(r, d) or (
+        db.satu('SELECT MAX(urut) n FROM nomor WHERE tahun = %s AND bulan = %s AND kode = %s', *d)['n'] or 0) + 1
+    return spk.no_spk(urut, spk.tanggal(r['isi']['tgl_spk']), d[2])
 
 
 def tetapkan_nomor(r):
     if terkunci(r):
-        return nomor(r)[1]
+        return nomor(r)
     d = deret(r)
-    for _ in range(8):
-        urut, teks = nomor(r)
+    for _ in range(12):
+        teks = nomor(r)
+        urut = int(teks.split('/')[0])
         try:
+            if not milik(r, d):
+                db.jalan('INSERT INTO nomor (tahun, bulan, kode, urut, kunci) VALUES (%s, %s, %s, %s, %s)', *d, urut, r['kunci'])
             db.jalan('UPDATE co SET spk_tahun = %s, spk_bulan = %s, spk_kode = %s, spk_urut = %s WHERE id = %s', *d, urut, r['id'])
             r.update(spk_tahun=d[0], spk_bulan=d[1], spk_kode=d[2], spk_urut=urut)
             log.info('nomor %s untuk co %d', teks, r['id'])
@@ -247,14 +262,16 @@ def master_co(isi):
     utama = next((m for m in db.master('rekening') if m['utama']), {})
     hasil['perusahaan'] = {'nama': rek.get('perusahaan') or pembaca.rapikan(rek.get('nama', '')),
                            **{k: rek.get(k) or utama.get(k, '') for k in ('kedudukan', 'alamat', 'phone', 'fax', 'email')}}
+    if hasil['sales']:
+        hasil['sales']['jabatan'] = isi.get('sales_jabatan') or hasil['sales'].get('jabatan') or 'Senior Sales'
+    hasil['jabatan'] = {m['nama'].lower(): m['en'] for m in db.master('jabatan') if m.get('en')}
     return hasil
 
 
 def tampil(r):
     isi = r['isi']
-    urut, teks = nomor(r)
     master = master_co(isi)
-    return {'id': r['id'], 'no_so': r['no_so'], 'isi': isi, 'urut': urut, 'no_spk': teks, 'kedudukan': master['perusahaan']['kedudukan'], 'bc': bool(r['so']) and not r['so'].get('_ulang'), 'kurang': pembaca.kurang(isi, master),
+    return {'id': r['id'], 'no_so': r['no_so'], 'isi': isi, 'no_spk': nomor(r), 'sales_jabatan': master['sales'].get('jabatan') or 'Senior Sales', 'kedudukan': master['perusahaan']['kedudukan'], 'bc': bool(r['so']) and not r['so'].get('_ulang'), 'kurang': pembaca.kurang(isi, master),
             'pilihan': pembaca.pilihan(isi, r['pdf'], r['so'])}
 
 
@@ -366,7 +383,7 @@ def catat_unggah(pdf, no_so, cap, nama, data):
         r['so']['_ulang'] = True
         simpan(r)
     db.jalan('INSERT INTO berkas (co_id, nama, hash, data) VALUES (%s, %s, %s, %s) ON DUPLICATE KEY UPDATE '
-             'drive = IF(hash = VALUES(hash), drive, NULL), nama = VALUES(nama), hash = VALUES(hash), data = VALUES(data), diunggah = NOW()', r['id'], nama, cap, data)
+             'drive = IF(hash = VALUES(hash), drive, NULL), drive_nama = NULL, nama = VALUES(nama), hash = VALUES(hash), data = VALUES(data), diunggah = NOW()', r['id'], nama, cap, data)
     return r, berubah, baru
 
 
@@ -412,8 +429,20 @@ def editor(co_id):
         aktif = {m['id_master'] for m in db.master(k)}
         pilih[k] = [m for m in daftar if m['id_master'] in aktif or m['id_master'] == r['isi'].get(k)]
     berkas = db.satu('SELECT nama FROM berkas WHERE co_id = %s', co_id)
-    return render_template('co.html', halaman='daftar', data=tampil(r), master={**pilih, 'termin': db.master('termin')}, berkas=berkas,
-                           jabatan=['Direktur', 'Direktur Utama', 'Komisaris', 'Kuasa Direksi', 'General Manager', 'Project Manager', 'Pemilik'])
+    return render_template('co.html', halaman='daftar', data=tampil(r), master={**pilih, 'termin': db.master('termin'), 'jabatan': db.master('jabatan'), 'pola': daftar_pola()}, berkas=berkas)
+
+
+def daftar_pola():
+    kalimat = db.master('termin')
+    return [{'id_master': p['id_master'], 'utama': False, 'nama': p['nama'], 'termin': p.get('termin') or pembaca.susun_termin(
+        list(zip(p['persen'], pembaca.pola_termin(p['persen']))), kalimat)} for p in db.master('pola')]
+
+
+def catat_jabatan(nama):
+    nama = re.sub(r'\s+', ' ', nama or '').strip()[:80]
+    if nama and nama.lower() not in [m['nama'].lower() for m in db.master('jabatan')]:
+        db.jalan("INSERT INTO master (jenis, data) VALUES ('jabatan', %s)", json.dumps({'nama': nama, 'en': spk.JABATAN_EN.get(nama.lower(), '')}, ensure_ascii=False))
+        log.info('jabatan baru: %s', nama)
 
 
 def bersih_termin(daftar):
@@ -453,6 +482,10 @@ def ubah_isi(co_id):
             isi[k] = bersih_termin(v)
         elif k in ('penandatangan', 'rekening', 'sales'):
             isi[k] = v if isinstance(v, int) and db.master_satu(k, v) else isi.get(k)
+            if k == 'sales' and 'sales_jabatan' not in masukan:
+                isi.pop('sales_jabatan', None)
+        elif k == 'sales_jabatan':
+            isi[k] = str(v or '').strip()[:80]
     if 'no_co' in masukan and pembaca.POLA_CO.match(isi['no_co']):
         kunci = pembaca.kunci(isi['no_co'])
         if not db.satu('SELECT id FROM co WHERE kunci = %s', kunci):
@@ -464,17 +497,7 @@ def ubah_isi(co_id):
     d = deret(r)
     if r['spk_urut'] and d and not terkunci(r):
         r.update(spk_tahun=None, spk_bulan=None, spk_kode=None, spk_urut=None)
-    if 'urut' in masukan and d:
-        urut = int(re.sub(r'\D', '', str(masukan['urut']))[:4] or 0)
-        if urut < 1:
-            raise Tolak('Isi nomor urut', 'urut')
-        pakai = db.satu('SELECT no_co FROM co WHERE spk_tahun = %s AND spk_bulan = %s AND spk_kode = %s AND spk_urut = %s AND id <> %s', *d, urut, co_id)
-        if pakai:
-            raise Tolak(f"{urut:03d} sudah dipakai {pakai['no_co']}", 'urut', 409)
-        r.update(spk_tahun=d[0], spk_bulan=d[1], spk_kode=d[2], spk_urut=urut)
     simpan(r)
-    if 'no_co' in masukan:
-        arsip.colek()
     return jsonify(tampil(r))
 
 
@@ -510,7 +533,7 @@ def buat_pdf(r, teks, pratinjau, masih=None):
 def pratinjau(co_id):
     r = ambil(co_id)
     try:
-        return Response(buat_pdf(r, nomor(r)[1], True, lambda: ambil(co_id)['isi'] == r['isi']), mimetype='application/pdf')
+        return Response(buat_pdf(r, nomor(r), True, lambda: ambil(co_id)['isi'] == r['isi']), mimetype='application/pdf')
     except spk.Usang:
         return jsonify(pesan='usang'), 409
 
@@ -522,7 +545,9 @@ def unduh(co_id, jenis):
     r = ambil(co_id)
     if pembaca.kurang(r['isi'], master_co(r['isi'])):
         return redirect(url_for('editor', co_id=co_id))
-    teks = tetapkan_nomor(r)
+    with db.kunci(co_id):
+        teks = tetapkan_nomor(ambil(co_id))
+    catat_jabatan(r['isi']['jabatan'])
     data = buat_pdf(r, teks, False) if jenis == 'pdf' else spk.buat_docx(r['isi'], teks, master_co(r['isi']))
     log.info('unduh %s %s oleh %s', teks, jenis, g.user['username'])
     return send_file(BytesIO(data), as_attachment=True, download_name=f"{spk.nama_file(teks, r['isi'])}.{jenis}", max_age=0)
@@ -537,7 +562,7 @@ def lihat_berkas(co_id):
 
 
 def isi_master():
-    data = {k: db.master(k) for k in MASTER}
+    data = {**{k: db.master(k) for k in MASTER if k != 'pola'}, 'pola': daftar_pola()}
     if g.user['admin']:
         data['pengguna'] = [{**u, 'admin': bool(u['admin']), 'aktif': bool(u['aktif'])} for u in
                             db.semua('SELECT id AS id_master, nama, username, admin, aktif FROM pengguna ORDER BY aktif DESC, nama')]
@@ -563,6 +588,16 @@ def simpan_master(jenis):
         data['sapaan'] = 'Bpk.'
     if 'kode' in data:
         data['kode'] = data['kode'].upper()
+    if jenis == 'jabatan' and not data['en']:
+        data['en'] = spk.JABATAN_EN.get(data['nama'].lower(), '')
+    if jenis in ('jabatan', 'pola') and any(m['nama'].lower() == data['nama'].lower() and m['id_master'] != masukan.get('id_master') for m in db.master(jenis)):
+        raise Tolak(f"{data['nama']} sudah ada", 'nama')
+    if jenis == 'pola':
+        lama = {k: v for k, v in db.master_satu(jenis, masukan.get('id_master')).items() if k in ('persen', 'termin')}
+        termin = bersih_termin(masukan.get('termin')) if not lama else []
+        if not lama and (not termin or abs(sum(t['persen'] for t in termin) - 100) > .001 or any(not t['id'] or not t['en'] or t['persen'] <= 0 for t in termin)):
+            raise Tolak('Lengkapi termin dulu', 'nama')
+        data.update(lama or {'termin': termin})
     if jenis == 'rekening' and not re.fullmatch(r'[A-Z0-9]{2,8}', data['kode']):
         raise Tolak('Huruf atau angka, tanpa spasi', 'kode')
     teks, id_master = json.dumps(data, ensure_ascii=False), masukan.get('id_master')
