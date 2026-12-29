@@ -1,4 +1,9 @@
 {% extends 'dasar.html' %}
+{% block kepala %}
+<link rel="prefetch" href="{{ url_for('static', filename='vendor/pdf.min.mjs') }}" as="script" crossorigin>
+<link rel="prefetch" href="{{ url_for('static', filename='vendor/pdf.worker.min.mjs') }}" as="script" crossorigin>
+<link rel="prefetch" href="{{ url_for('static', filename='co.js', v=versi) }}" as="script" crossorigin>
+{% endblock %}
 {% block kelas %}penuh{% endblock %}
 {% block isi %}
 <main class="unggah">
