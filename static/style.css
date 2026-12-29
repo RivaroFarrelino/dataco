@@ -252,3 +252,6 @@ dialog .aksi .bahaya:not(.utama) { margin-right: auto; margin-left: -10px; }
   .proses::after, .tunggu i { animation-duration: 3s; }
 }
 .tajuk.nama { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.titik.tutup { background: var(--paper) !important; }
+.hidup { position: absolute; z-index: 1; font-family: Calibri, Carlito, "Hanken Grotesk", sans-serif; pointer-events: none; }
+.hidup span { padding: .08em 0; background: var(--glass-tint); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
