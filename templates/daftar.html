@@ -9,7 +9,7 @@
   </div>
   <div id="hasil">
   {% if baris %}
-    <table class="tabel">
+    <div class="kotak tabelan"><table class="tabel">
       <thead><tr><th>No. CO</th><th>Customer</th><th>Proyek</th><th>No. SPK</th><th class="kanan">Nilai kontrak</th><th>Diubah</th></tr></thead>
       <tbody>
       {% for b in baris %}
@@ -23,7 +23,7 @@
         </tr>
       {% endfor %}
       </tbody>
-    </table>
+    </table></div>
     {% if hal > 1 or lanjut %}
     <div class="pindah">
       {% if hal > 1 %}<a class="btn" href="{{ url_for('daftar', cari=cari or None, hal=hal - 1) }}">Sebelumnya</a>{% endif %}
