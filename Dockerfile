@@ -10,7 +10,7 @@ COPY app.py arsip.py bc.py co.py db.py pindai.py spk.py ./
 COPY dokumen dokumen
 COPY templates templates
 COPY static static
-RUN test -s static/vendor/pdf.min.mjs && test -s static/vendor/pdf.worker.min.mjs && test -s static/vendor/archivo.woff2
+RUN test -s static/vendor/pdf.min.mjs && test -s static/vendor/pdf.worker.min.mjs && test -s static/vendor/inter.woff2
 RUN useradd --create-home jalan
 USER jalan
 ENV PYTHONUNBUFFERED=1
