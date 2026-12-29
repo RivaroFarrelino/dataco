@@ -6,7 +6,7 @@
 <main class="gerbang">
   <form method="post" action="/masuk">
     <img src="{{ url_for('static', filename='logo.svg', v=versi) }}" alt="" width="48" height="48">
-    <h1>Data CO</h1>
+    <h1>Form SPK</h1>
     <input type="hidden" name="ke" value="{{ ke }}">
     <label class="field"><span>Username</span><input name="username" value="{{ nama }}" autocomplete="username" autocapitalize="none" {{ '' if nama else 'autofocus' }} required></label>
     <label class="field"><span>Kata sandi</span><input name="sandi" type="password" autocomplete="current-password" {{ 'autofocus' if nama else '' }} required></label>
