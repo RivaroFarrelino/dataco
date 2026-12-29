@@ -304,9 +304,14 @@ def buat_docx(isi, nomor, master, pratinjau=False):
 
 
 _antre = threading.Semaphore(1)
+RINGAN = 'pdf:writer_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"false"},"ExportBookmarks":{"type":"boolean","value":"false"}}'
 
 
-def ke_pdf(data):
+class Usang(Exception):
+    pass
+
+
+def ke_pdf(data, masih=None):
     mulai = time.monotonic()
     folder = tempfile.mkdtemp(prefix='spk')
     profil = os.path.join(tempfile.gettempdir(), f'lo-{os.getpid()}')
@@ -315,8 +320,10 @@ def ke_pdf(data):
         with open(asal, 'wb') as f:
             f.write(data)
         with _antre:
+            if masih and not masih():
+                raise Usang
             hasil = subprocess.run(
-                ['soffice', f'-env:UserInstallation=file://{profil}', '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', folder, asal],
+                ['soffice', f'-env:UserInstallation=file://{profil}', '--headless', '--norestore', '--convert-to', RINGAN if masih else 'pdf', '--outdir', folder, asal],
                 capture_output=True, timeout=60)
         tujuan = os.path.join(folder, 'spk.pdf')
         if not os.path.exists(tujuan):
