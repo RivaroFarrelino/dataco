@@ -1,20 +1,18 @@
 {% extends 'dasar.html' %}
-{% block kelas %}masuk{% endblock %}
+{% block judul %}Masuk{% endblock %}
+{% block kelas %}penuh{% endblock %}
 {% block bar %}{% endblock %}
 {% block isi %}
 <main class="gerbang">
   <form method="post" action="/masuk">
-    <span class="merek"><img src="{{ url_for('static', filename='logo.svg', v=versi) }}" alt="" width="30" height="30">Data CO</span>
+    <img src="{{ url_for('static', filename='logo.svg', v=versi) }}" alt="" width="48" height="48">
+    <h1>Data CO</h1>
     <input type="hidden" name="ke" value="{{ ke }}">
     <label class="field"><span>Username</span><input name="username" value="{{ nama }}" autocomplete="username" autocapitalize="none" {{ '' if nama else 'autofocus' }} required></label>
     <label class="field"><span>Kata sandi</span><input name="sandi" type="password" autocomplete="current-password" {{ 'autofocus' if nama else '' }} required></label>
     {% if pesan %}<p class="salah" role="alert">{{ pesan }}</p>{% endif %}
     <button class="btn utama besar">Masuk</button>
   </form>
-  <div class="jendela" aria-hidden="true"><div>
-    <div class="kertas"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="daun tetap"></div>
-    <div class="daun geser"></div>
-  </div></div>
+  <div class="ruang" aria-hidden="true"><img class="pintu" src="{{ url_for('static', filename='pintu.webp', v=versi) }}" alt="" width="2000" height="1128"></div>
 </main>
 {% endblock %}
