@@ -82,9 +82,9 @@ const gambar = () => {
     onclick: () => { kini = k; history.replaceState(null, '', '#' + k); gambar(); }
   })));
   const b = BAGIAN[kini];
-  const atas = el('div', { className: 'atas' }, el('h1', { textContent: b.judul }), b.tambah && el('button', { type: 'button', className: 'btn utama', textContent: b.tambah, onclick: () => buka() }));
+  $('aksi').replaceChildren(el('button', { type: 'button', className: 'btn utama', textContent: b.tambah, onclick: () => buka() }));
   const kolom = b.utama && data[kini].length > 1 ? [...b.kolom, ['', m => m.utama ? 'Utama' : '']] : b.kolom;
-  $('isi').replaceChildren(atas, el('table', { className: 'tabel' },
+  $('isi').replaceChildren(el('table', { className: 'tabel' },
     el('thead', {}, el('tr', {}, ...kolom.map(([t]) => el('th', { textContent: t })))),
     el('tbody', {}, ...data[kini].map(m => el('tr', { onclick: () => buka(m) }, ...kolom.map(([, isi], i) =>
       el('td', { className: i && i === kolom.length - 1 && kolom !== b.kolom ? 'redup rapat' : '' }, i ? isi(m) || '' : el('button', { type: 'button', className: 'tajuk nama', textContent: isi(m), onclick: e => { e.stopPropagation(); buka(m); } }))))))));
