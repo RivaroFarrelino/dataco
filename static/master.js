@@ -1,4 +1,4 @@
-import { $, api, el, isian, kabar, tanya } from './umum.js';
+import { $, api, el, isian, kabar, tanya } from 'umum';
 
 let data = JSON.parse($('data').textContent);
 const pilahSapaan = nilai => el('fieldset', { className: 'pilah' }, el('legend', { textContent: 'Sapaan' }), ...[['Bpk.', 'Bapak'], ['Ibu.', 'Ibu']].map(([v, t]) =>
