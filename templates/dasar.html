@@ -6,6 +6,8 @@
 <title>{% block judul %}Data CO{% endblock %}</title>
 <link rel="icon" href="{{ url_for('static', filename='logo.svg', v=versi) }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=versi) }}">
+<script type="importmap">{"imports": {"umum": "{{ url_for('static', filename='umum.js', v=versi) }}"}}</script>
+{% if user %}<script type="speculationrules">{"prefetch": [{"where": {"or": [{"href_matches": "/"}, {"href_matches": "/co"}, {"href_matches": "/co/:id(\\d+)"}, {"href_matches": "/master"}]}, "eagerness": "moderate"}]}</script>{% endif %}
 {% block kepala %}{% endblock %}
 </head>
 <body class="{% block kelas %}{% endblock %}">
