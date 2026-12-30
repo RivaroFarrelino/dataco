@@ -12,6 +12,7 @@ import time
 
 import docx
 import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
@@ -24,6 +25,7 @@ HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
 BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 HARI_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 BULAN_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+BATAS_KAKI = 68
 ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
 TAHAP = ['pertama', 'kedua', 'ketiga', 'keempat', 'kelima', 'keenam', 'ketujuh', 'kedelapan']
 TAHAP_EN = ['The first', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']
@@ -379,18 +381,43 @@ def buat_docx(isi, nomor, master, pratinjau=False, pdf=None):
     return berkas.getvalue()
 
 
+def gambar_kotak(halaman, kiri, bawah, kanan, atas, warna):
+    x = pdfium_c.FPDFPageObj_CreateNewRect(kiri, bawah, kanan - kiri, atas - bawah)
+    pdfium_c.FPDFPageObj_SetFillColor(x, *warna, 255)
+    pdfium_c.FPDFPath_SetDrawMode(x, pdfium_c.FPDF_FILLMODE_WINDING, 0)
+    pdfium_c.FPDFPage_InsertObject(halaman, x)
+
+
+def tanpa_kaki(pdf):
+    dokumen = pdfium.PdfDocument(pdf)
+    halaman = dokumen[len(dokumen) - 1]
+    gambar = halaman.render(scale=1).to_pil()
+    isi = halaman.get_textpage().get_text_bounded(bottom=BATAS_KAKI), gambar.crop((0, 0, gambar.width, gambar.height - BATAS_KAKI - 1)).tobytes()
+    dokumen.close()
+    return isi
+
+
 def hapus_paraf(pdf):
     dokumen = pdfium.PdfDocument(pdf)
     halaman = dokumen[len(dokumen) - 1]
-    for x in list(halaman.get_objects(max_depth=1)):
-        kiri, bawah, kanan, atas = x.get_bounds()
-        if atas < 68 and not (atas - bawah < 3 and kanan - kiri > 150):
-            halaman.remove_obj(x)
+    kotak = [x.get_bounds() for x in halaman.get_objects(max_depth=1) if x.get_bounds()[3] < BATAS_KAKI]
+    garis = next((k for k in kotak if k[3] - k[1] < 3 and k[2] - k[0] > 150), None)
+    if not garis:
+        dokumen.close()
+        log.error('garis halaman terakhir tidak ketemu')
+        return pdf
+    gambar_kotak(halaman, min(k[0] for k in kotak) - 1, min(k[1] for k in kotak) - 1, max(k[2] for k in kotak) + 1, max(k[3] for k in kotak) + 1, (255, 255, 255))
+    tengah = (garis[1] + garis[3]) / 2
+    gambar_kotak(halaman, garis[0], tengah - .25, garis[2], tengah + .25, (0, 0, 0))
     halaman.gen_content()
-    hasil = io.BytesIO()
-    dokumen.save(hasil)
+    berkas = io.BytesIO()
+    dokumen.save(berkas)
     dokumen.close()
-    return hasil.getvalue()
+    hasil = berkas.getvalue()
+    if tanpa_kaki(hasil) != tanpa_kaki(pdf):
+        log.error('halaman terakhir berubah saat paraf dihapus, dipakai PDF asli')
+        return pdf
+    return hasil
 
 
 _antre = threading.Semaphore(1)
