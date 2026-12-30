@@ -1,17 +1,15 @@
 import { $, api, el, isian, kabar, tanya } from 'umum';
 
 let data = JSON.parse($('data').textContent);
-const pilahSapaan = nilai => el('fieldset', { className: 'pilah' }, el('legend', { textContent: 'Sapaan' }), ...[['Bpk.', 'Bapak'], ['Ibu.', 'Ibu']].map(([v, t]) =>
-  el('label', {}, el('input', { type: 'radio', name: 'sapaan', value: v, checked: (nilai || 'Bpk.') === v }), t)));
 const centang = (nama, label, nilai) => el('label', { className: 'centang' }, el('input', { type: 'checkbox', name: nama, checked: !!nilai }), label);
 
 const rapi = nama => (nama ?? '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/^(Pt|Cv)\b/, x => x.toUpperCase());
 
 const BAGIAN = {
   penandatangan: {
-    judul: 'Penanda tangan', tambah: 'Tambah nama', utama: true, nama: m => `${m.sapaan} ${m.nama}`,
-    kolom: [['Nama', m => `${m.sapaan} ${m.nama}`], ['Jabatan', m => m.jabatan]],
-    isi: m => [pilahSapaan(m.sapaan), isian('nama', 'Nama', { value: m.nama }), isian('jabatan', 'Jabatan', { value: m.jabatan ?? 'Direktur' })]
+    judul: 'Penanda tangan', tambah: 'Tambah nama', utama: true, nama: m => m.nama,
+    kolom: [['Nama', m => m.nama], ['Jabatan', m => m.jabatan]],
+    isi: m => [isian('nama', 'Nama', { value: m.nama }), isian('jabatan', 'Jabatan', { value: m.jabatan ?? 'Direktur' })]
   },
   rekening: {
     judul: 'Perusahaan', tambah: 'Tambah perusahaan', utama: true, nama: m => m.nama,
@@ -31,8 +29,8 @@ const BAGIAN = {
   },
   sales: {
     judul: 'Sales', tambah: 'Tambah sales', nama: m => m.nama,
-    kolom: [['Nama', m => `${m.sapaan} ${m.nama}`], ['Jabatan', m => m.jabatan], ['Kode BC', m => m.kode]],
-    isi: m => [pilahSapaan(m.sapaan), isian('nama', 'Nama', { value: m.nama }), isian('jabatan', 'Jabatan', { value: m.jabatan ?? 'Senior Sales' }), isian('kode', 'Kode BC', { value: m.kode, placeholder: 'SALES-NAMA' })]
+    kolom: [['Nama', m => m.nama], ['Kode BC', m => m.kode]],
+    isi: m => [isian('nama', 'Nama', { value: m.nama }), isian('kode', 'Kode BC', { value: m.kode, placeholder: 'SALES-NAMA' })]
   },
   jabatan: {
     judul: 'Jabatan', tambah: 'Tambah jabatan', nama: m => m.nama,
