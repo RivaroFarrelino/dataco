@@ -21,13 +21,13 @@ TABEL = [
         aktif TINYINT NOT NULL DEFAULT 1, KEY jenis (jenis, aktif)) CHARACTER SET utf8mb4''',
     '''CREATE TABLE IF NOT EXISTS co (
         id INT AUTO_INCREMENT PRIMARY KEY, kunci VARCHAR(80) NOT NULL UNIQUE, no_co VARCHAR(80) NOT NULL DEFAULT '', no_so VARCHAR(30) NOT NULL DEFAULT '',
-        pihak VARCHAR(200) NOT NULL DEFAULT '', proyek VARCHAR(255) NOT NULL DEFAULT '', nilai BIGINT NULL, isi MEDIUMTEXT NOT NULL, dasar MEDIUMTEXT NOT NULL,
-        pdf MEDIUMTEXT NULL, so MEDIUMTEXT NULL, spk_tahun SMALLINT NULL, spk_bulan TINYINT NULL, spk_kode VARCHAR(12) NULL, spk_urut INT NULL,
+        pihak VARCHAR(200) NOT NULL DEFAULT '', proyek VARCHAR(255) NOT NULL DEFAULT '', nilai BIGINT NULL, kurang VARCHAR(255) NULL, isi MEDIUMTEXT NOT NULL, dasar MEDIUMTEXT NOT NULL,
+        pdf MEDIUMTEXT NULL, so MEDIUMTEXT NULL, pci_cek DATETIME NULL, spk_tahun SMALLINT NULL, spk_bulan TINYINT NULL, spk_kode VARCHAR(12) NULL, spk_urut INT NULL,
         dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, diubah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        diubah_oleh VARCHAR(100) NOT NULL DEFAULT '', UNIQUE KEY nomor (spk_tahun, spk_bulan, spk_kode, spk_urut), KEY diubah (diubah), KEY no_so (no_so)) CHARACTER SET utf8mb4''',
+        diubah_oleh VARCHAR(100) NOT NULL DEFAULT '', UNIQUE KEY nomor (spk_tahun, spk_bulan, spk_kode, spk_urut), KEY diubah (diubah), KEY no_so (no_so), KEY kurang (kurang)) CHARACTER SET utf8mb4''',
     '''CREATE TABLE IF NOT EXISTS berkas (
-        co_id INT PRIMARY KEY, nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL, drive VARCHAR(100) NULL, drive_nama VARCHAR(400) NULL,
-        diunggah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT berkas_co FOREIGN KEY (co_id) REFERENCES co (id) ON DELETE CASCADE) CHARACTER SET utf8mb4''',
+        co_id INT NOT NULL, revisi SMALLINT NOT NULL DEFAULT 0, no_co VARCHAR(80) NOT NULL DEFAULT '', nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL,
+        drive VARCHAR(100) NULL, drive_nama VARCHAR(400) NULL, diunggah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, pdf MEDIUMTEXT NULL, PRIMARY KEY (co_id, revisi), CONSTRAINT berkas_co FOREIGN KEY (co_id) REFERENCES co (id) ON DELETE CASCADE) CHARACTER SET utf8mb4''',
     '''CREATE TABLE IF NOT EXISTS nomor (
         tahun SMALLINT NOT NULL, bulan TINYINT NOT NULL, kode VARCHAR(12) NOT NULL, urut INT NOT NULL, kunci VARCHAR(80) NOT NULL,
         dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (tahun, bulan, kode, urut), KEY kunci (kunci)) CHARACTER SET utf8mb4'''
@@ -37,7 +37,7 @@ JBV = {'perusahaan': 'PT. Jaira Bracha Victorino',
        'alamat': 'Jln. Mandala Utara 5 No. 2, Kel. Tomang, Kec Grogol Petamburan, Jakarta Barat',
        'phone': '021-45878758', 'fax': '021-45878758', 'email': 'support@jbvictorino.com'}
 AWAL = {
-    'penandatangan': [{'sapaan': 'Bpk.', 'nama': 'Jimmy Angelo', 'jabatan': 'Direktur'}],
+    'penandatangan': [{'nama': 'Jimmy Angelo', 'jabatan': 'Direktur'}],
     'rekening': [{'kode': kode, 'nama': nama, 'nomor': nomor, 'bank': 'BCA', 'cabang': 'Kelapa Gading', 'perusahaan': '',
                   **{k: '' for k in ('kedudukan', 'alamat', 'phone', 'fax', 'email')}, **(JBV if kode == 'JBV' else {})} for kode, nama, nomor in (
         ('JBV', 'PT. JAIRA BRACHA VICTORINO', '065 – 677 – 7855'),
@@ -51,8 +51,8 @@ AWAL = {
         ('SBW', 'CV. SEBAWOTI MAGHAN SENTOSA', '065 – 505 – 5288'),
         ('MRK', 'CV. MERAKI PENUMA EZER', '065 – 656 – 5335'),
         ('EVD', 'CV. ELVIDI TATHASTU ABIKA', '065 – 656 – 5165'))],
-    'sales': [{'kode': 'SALES-NATANAEL', 'sapaan': 'Bpk.', 'nama': 'Nathanael', 'jabatan': 'Senior Sales'},
-              {'kode': 'SALES-HENDRA', 'sapaan': 'Bpk.', 'nama': 'Hendra', 'jabatan': 'Senior Sales'}],
+    'sales': [{'kode': 'SALES-NATANAEL', 'nama': 'Nathanael'},
+              {'kode': 'SALES-HENDRA', 'nama': 'Hendra'}],
     'termin': [
         {'nama': 'DP', 'kata': 'dp, down payment, uang muka, full payment, pembayaran penuh', 'id': 'pada saat Perjanjian ini ditandatangani', 'en': 'when the Agreement was signed', 'dp': True},
         {'nama': 'Sebelum produksi', 'kata': 'sebelum produksi, sebelum diproduksi, sebelum barang diproduksi', 'id': 'sebelum barang diproduksi', 'en': 'before goods are produced'},
@@ -138,19 +138,33 @@ def naikkan(c):
         log.info('kolom drive_nama ditambahkan')
     c.execute("UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive_nama = NULL WHERE c.no_so <> '' AND b.drive_nama NOT LIKE 'Nomor SO %'")
     c.execute('INSERT IGNORE INTO nomor (tahun, bulan, kode, urut, kunci) SELECT spk_tahun, spk_bulan, spk_kode, spk_urut, kunci FROM co WHERE spk_urut IS NOT NULL')
-    c.execute('SELECT id, isi, dasar, pdf FROM co WHERE spk_urut IS NULL AND pdf IS NOT NULL AND so IS NOT NULL')
+    c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'berkas' AND column_name = 'revisi'")
+    if not c.fetchone()['n']:
+        c.execute("ALTER TABLE berkas ADD revisi SMALLINT NOT NULL DEFAULT 0 AFTER co_id, ADD no_co VARCHAR(80) NOT NULL DEFAULT '' AFTER revisi, ADD pdf MEDIUMTEXT NULL, "
+                  'DROP PRIMARY KEY, ADD PRIMARY KEY (co_id, revisi)')
+        c.execute('SELECT c.id, c.pdf FROM co c JOIN berkas b ON b.co_id = c.id WHERE c.pdf IS NOT NULL')
+        for r in c.fetchall():
+            nomor = json.loads(r['pdf']).get('no_co') or ''
+            c.execute('UPDATE berkas SET revisi = %s, no_co = %s, pdf = %s WHERE co_id = %s', (co.revisi(nomor), nomor[:80], r['pdf'], r['id']))
+        log.info('berkas per revisi')
+    c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'co' AND column_name = 'kurang'")
+    if not c.fetchone()['n']:
+        c.execute('ALTER TABLE co ADD kurang VARCHAR(255) NULL AFTER nilai, ADD pci_cek DATETIME NULL AFTER so, ADD KEY kurang (kurang)')
+        log.info('kolom kurang dan pci_cek ditambahkan')
+    c.execute('SELECT id, isi, dasar, pdf, spk_urut, dibuat FROM co WHERE dasar NOT LIKE \'%"tgl_spk"%\'')
     for r in c.fetchall():
-        isi, dasar, pdf = (json.loads(r[k]) for k in ('isi', 'dasar', 'pdf'))
-        beda = [k for k in ('nilai', 'no_co') if pdf.get(k) and dasar.get(k) != pdf[k] and (k == 'nilai' or co.POLA_CO.match(pdf[k]))]
-        for k in beda:
-            isi[k] = pdf[k] if isi.get(k) == dasar.get(k) else isi.get(k)
-            dasar[k] = pdf[k]
-        if beda:
-            c.execute('UPDATE co SET isi = %s, dasar = %s, nilai = %s, no_co = %s, diubah = diubah WHERE id = %s',
-                      (json.dumps(isi, ensure_ascii=False), json.dumps(dasar, ensure_ascii=False), isi['nilai'], isi['no_co'], r['id']))
-            if 'no_co' in beda:
-                c.execute('UPDATE berkas SET drive_nama = NULL WHERE co_id = %s', (r['id'],))
-            log.info('co %d mengikuti file CO: %s', r['id'], ', '.join(beda))
+        isi, dasar, pdf = (json.loads(r[k]) if r[k] else {} for k in ('isi', 'dasar', 'pdf'))
+        for k in ('nilai', 'no_co') if not r['spk_urut'] else ():
+            if pdf.get(k) and dasar.get(k) != pdf[k] and (k == 'nilai' or co.POLA_CO.match(pdf[k])):
+                isi[k] = pdf[k] if isi.get(k) == dasar.get(k) else isi.get(k)
+                dasar[k] = pdf[k]
+        if not r['spk_urut'] and isi.get('tgl_spk') == r['dibuat'].date().isoformat():
+            isi['tgl_spk'] = ''
+        dasar['tgl_spk'] = ''
+        c.execute('UPDATE co SET isi = %s, dasar = %s, nilai = %s, no_co = %s, diubah = diubah WHERE id = %s',
+                  (json.dumps(isi, ensure_ascii=False), json.dumps(dasar, ensure_ascii=False), isi.get('nilai'), isi.get('no_co') or '', r['id']))
+        c.execute('UPDATE berkas SET drive_nama = NULL WHERE co_id = %s', (r['id'],))
+        log.info('co %d ikut aturan baru', r['id'])
     c.execute("SELECT data FROM master WHERE jenis = 'perusahaan' AND aktif = 1 ORDER BY utama DESC, id LIMIT 1")
     lama = c.fetchone()
     if lama:
