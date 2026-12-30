@@ -29,7 +29,7 @@ TABEL = [
         co_id INT NOT NULL, revisi SMALLINT NOT NULL DEFAULT 0, no_co VARCHAR(80) NOT NULL DEFAULT '', nama VARCHAR(255) NOT NULL, hash CHAR(64) NOT NULL, data MEDIUMBLOB NOT NULL,
         drive VARCHAR(100) NULL, drive_nama VARCHAR(400) NULL, diunggah DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, pdf MEDIUMTEXT NULL, PRIMARY KEY (co_id, revisi), CONSTRAINT berkas_co FOREIGN KEY (co_id) REFERENCES co (id) ON DELETE CASCADE) CHARACTER SET utf8mb4''',
     '''CREATE TABLE IF NOT EXISTS nomor (
-        tahun SMALLINT NOT NULL, bulan TINYINT NOT NULL, kode VARCHAR(12) NOT NULL, urut INT NOT NULL, kunci VARCHAR(80) NOT NULL,
+        tahun SMALLINT NOT NULL, bulan TINYINT NOT NULL, kode VARCHAR(12) NOT NULL, urut INT NOT NULL, kunci VARCHAR(80) NOT NULL, dipakai TINYINT NOT NULL DEFAULT 0,
         dibuat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (tahun, bulan, kode, urut), KEY kunci (kunci)) CHARACTER SET utf8mb4'''
 ]
 JBV = {'perusahaan': 'PT. Jaira Bracha Victorino',
@@ -137,7 +137,12 @@ def naikkan(c):
         c.execute('ALTER TABLE berkas ADD drive_nama VARCHAR(400) NULL AFTER drive')
         log.info('kolom drive_nama ditambahkan')
     c.execute("UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive_nama = NULL WHERE c.no_so <> '' AND b.drive_nama NOT LIKE 'Nomor SO %'")
-    c.execute('INSERT IGNORE INTO nomor (tahun, bulan, kode, urut, kunci) SELECT spk_tahun, spk_bulan, spk_kode, spk_urut, kunci FROM co WHERE spk_urut IS NOT NULL')
+    c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nomor' AND column_name = 'dipakai'")
+    if not c.fetchone()['n']:
+        c.execute('ALTER TABLE nomor ADD dipakai TINYINT NOT NULL DEFAULT 1 AFTER kunci')
+        c.execute('ALTER TABLE nomor ALTER dipakai SET DEFAULT 0')
+        log.info('kolom dipakai ditambahkan')
+    c.execute('INSERT IGNORE INTO nomor (tahun, bulan, kode, urut, kunci, dipakai) SELECT spk_tahun, spk_bulan, spk_kode, spk_urut, kunci, 1 FROM co WHERE spk_urut IS NOT NULL')
     c.execute("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'berkas' AND column_name = 'revisi'")
     if not c.fetchone()['n']:
         c.execute("ALTER TABLE berkas ADD revisi SMALLINT NOT NULL DEFAULT 0 AFTER co_id, ADD no_co VARCHAR(80) NOT NULL DEFAULT '' AFTER revisi, ADD pdf MEDIUMTEXT NULL, "
