@@ -11,9 +11,12 @@ import threading
 import time
 
 import docx
+import pypdfium2 as pdfium
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.shared import Pt
 
 log = logging.getLogger('dataco.spk')
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dokumen')
@@ -34,20 +37,19 @@ JABATAN_EN = {
     'pemegang saham': 'Shareholder', 'sekutu aktif': 'Managing Partner', 'sekutu komplementer': 'Managing Partner', 'pemilik proyek': 'Project Owner',
     'kepala divisi': 'Division Head', 'kepala bagian': 'Department Head', 'pimpinan proyek': 'Project Manager'
 }
-SAPAAN_EN = {'Bpk.': 'Mr.', 'Ibu.': 'Mrs.'}
 LABEL = {
     'nama': 'Nama pihak pertama', 'perusahaan': 'Nama PT/CV', 'jabatan': 'Jabatan', 'alamat': 'Alamat', 'proyek': 'Nama proyek',
     'lokasi': 'Lokasi proyek', 'no_co': 'No. CO', 'tgl_co': 'Tanggal CO', 'nilai': 'Nilai kontrak', 'termin': 'Termin',
-    'sales': 'Sales', 'rekening': 'Rekening', 'kedudukan': 'Alamat pihak kedua', 'penandatangan': 'Pihak kedua', 'sapaan': 'Bpk./Ibu.'
+    'sales': 'Sales', 'rekening': 'Rekening', 'kedudukan': 'Alamat pihak kedua', 'penandatangan': 'Pihak kedua', 'tgl_spk': 'Tanggal SPK', 'no_spk': 'No. SPK'
 }
 ASAL = {
     'spk_tanggal': 'tgl_spk', 'spk_tanggal_en': 'tgl_spk', 'spk_ord': 'tgl_spk', 'spk_tahun': 'tgl_spk',
     'co_tanggal': 'tgl_co', 'co_tanggal_en': 'tgl_co', 'co_ord': 'tgl_co', 'co_tahun': 'tgl_co',
-    'terbilang': 'nilai', 'terbilang_en': 'nilai', 'pk_nama': 'penandatangan', 'pk_sapaan': 'penandatangan', 'pk_sapaan_en': 'penandatangan',
+    'terbilang': 'nilai', 'terbilang_en': 'nilai', 'pk_nama': 'penandatangan',
     'pk_jabatan': 'penandatangan', 'pk_jabatan_en': 'penandatangan', 'rek_nomor': 'rekening', 'rek_bank': 'rekening',
     'rek_cabang': 'rekening', 'rek_nama': 'rekening', 'pk_pt': 'rekening', 'pk_pt_titik': 'rekening', 'pk_kedudukan': 'kedudukan', 'sales_en': 'sales', 'sales_jabatan': 'sales',
     't_ke': 'termin', 't_ke_en': 'termin', 't_persen': 'termin', 't_persen_en': 'termin', 't_id': 'termin', 't_en': 'termin',
-    'sapaan_en': 'sapaan', 'jabatan_en': 'jabatan', 'proyek_en': 'proyek', 'lokasi_en': 'lokasi', 'hp_en': 'hp', 'up_en': 'up'
+    'jabatan_en': 'jabatan', 'proyek_en': 'proyek', 'lokasi_en': 'lokasi', 'hp_en': 'hp', 'up_en': 'up'
 }
 TETAP = {'t_no', 'p1', 'p2', 'p3', 'p4', 'pk_alamat', 'pk_phone', 'pk_fax', 'pk_email'}
 
@@ -160,8 +162,6 @@ def nilai_isian(isi, nomor, master):
     v['proyek'] = re.sub(r'^(proyek|project)\s+', '', v['proyek'], flags=re.I)
     v['proyek_en'], v['lokasi_en'] = inggris(v['proyek']), v['lokasi']
     v['hp_en'], v['up_en'] = inggris(v['hp']), inggris(v['up'])
-    v['sapaan'] = isi.get('sapaan') or ''
-    v['sapaan_en'] = SAPAAN_EN.get(v['sapaan'], '')
     jabatan_en = {**JABATAN_EN, **master.get('jabatan', {})}
     v['jabatan_en'] = jabatan_en.get(v['jabatan'].lower(), v['jabatan'])
     v['perusahaan'] = f"{isi['jenis']}. {isi['perusahaan'].strip()}" if (isi.get('perusahaan') or '').strip() else ''
@@ -176,14 +176,12 @@ def nilai_isian(isi, nomor, master):
     v['nilai'] = angka(nilai) if nilai else ''
     v['terbilang'] = f'{terbilang(nilai)} Rupiah' if nilai else ' '
     v['terbilang_en'] = f'{terbilang_en(nilai)} Rupiah' if nilai else ' '
-    v['pk_nama'], v['pk_sapaan'], v['pk_jabatan'] = pk.get('nama', ''), pk.get('sapaan', 'Bpk.'), pk.get('jabatan', '')
-    v['pk_sapaan_en'] = SAPAAN_EN.get(v['pk_sapaan'], '')
+    v['pk_nama'], v['pk_jabatan'] = pk.get('nama', ''), pk.get('jabatan', '')
     v['pk_jabatan_en'] = jabatan_en.get(v['pk_jabatan'].lower(), v['pk_jabatan'])
     for k in ('nomor', 'bank', 'cabang', 'nama'):
         v['rek_' + k] = rek.get(k, '')
-    v['sales'] = f"{sales['sapaan']} {sales['nama']}" if sales.get('nama') else ''
-    v['sales_en'] = inggris(v['sales'])
-    v['sales_jabatan'] = sales.get('jabatan') or 'Senior Sales'
+    v['sales'] = v['sales_en'] = sales.get('nama') or ''
+    v['sales_jabatan'] = 'Sales'
     for k in ('alamat', 'phone', 'fax', 'email'):
         v['pk_' + k] = pt.get(k) or '-'
     v['pk_kedudukan'] = (pt.get('kedudukan') or '').rstrip('., ')
@@ -273,7 +271,74 @@ def sorot(run):
     pr.insert(next((i for i, x in enumerate(pr) if x.tag in sesudah), len(pr)), h)
 
 
-def buat_docx(isi, nomor, master, pratinjau=False):
+def pasang_kop(dokumen, nama, tandai):
+    p = dokumen.paragraphs[0]
+    for blip in list(p._p.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}blip')):
+        dokumen.part.drop_rel(blip.get(qn('r:embed')))
+    for r in p._p.findall(qn('w:r')):
+        p._p.remove(r)
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(0), Pt(42)
+    run = p.add_run(nama)
+    run.bold, run.font.size = True, Pt(20)
+    if tandai:
+        p._p.append(tandai(run._r, 'rekening'))
+
+
+def tanpa_paraf(kaki):
+    for r in list(kaki.iter(qn('w:r'))):
+        if r.getparent() is not None and r.find('.//{http://schemas.microsoft.com/office/word/2010/wordprocessingGroup}wgp') is not None:
+            r.getparent().remove(r)
+
+
+def baris_akhir(pdf, tabel):
+    dokumen = pdfium.PdfDocument(pdf)
+    rapat = lambda t: re.sub(r'\W+', '', t).lower()
+    kiri = [rapat(dokumen[i].get_textpage().get_text_bounded(right=dokumen[i].get_width() / 2)) for i in range(max(len(dokumen) - 2, 0), len(dokumen))]
+    dokumen.close()
+    if len(kiri) < 2:
+        return None
+    sebelum = []
+    for tr in reversed(tabel.findall(qn('w:tr'))):
+        awal = rapat(''.join(t.text or '' for t in tr.find(qn('w:tc')).iter(qn('w:t'))))[:22]
+        if not awal or (awal in kiri[1] and not sebelum):
+            continue
+        if awal not in kiri[0]:
+            break
+        if awal[0].isdigit():
+            sebelum.append(tr)
+    return sebelum[len(sebelum) // 2] if sebelum else None
+
+
+def pisah_akhir(dokumen, tr):
+    tabel, badan = tr.getparent(), dokumen.element.body
+    lanjut = OxmlElement('w:tbl')
+    for k in ('w:tblPr', 'w:tblGrid'):
+        lanjut.append(copy.deepcopy(tabel.find(qn(k))))
+    baris = tabel.findall(qn('w:tr'))
+    for x in baris[baris.index(tr):]:
+        lanjut.append(x)
+    p = OxmlElement('w:p')
+    tabel.addnext(p)
+    p.addnext(lanjut)
+    akhir = badan.find(qn('w:sectPr'))
+    pr = p.get_or_add_pPr()
+    jarak = OxmlElement('w:spacing')
+    for k, v in (('before', '0'), ('after', '0'), ('line', '20'), ('lineRule', 'exact')):
+        jarak.set(qn('w:' + k), v)
+    pr.append(jarak)
+    pr.append(copy.deepcopy(akhir))
+    jenis = OxmlElement('w:type')
+    jenis.set(qn('w:val'), 'continuous')
+    akhir.insert([x.tag for x in akhir].index(qn('w:pgSz')), jenis)
+    asal, baru = dokumen.sections[0].footer, dokumen.sections[-1].footer
+    akhir.remove(akhir.find(qn('w:footerReference')))
+    baru.is_linked_to_previous = False
+    baru.part._element = copy.deepcopy(asal.part._element)
+    tanpa_paraf(baru.part._element)
+
+
+def buat_docx(isi, nomor, master, pratinjau=False, pdf=None):
     dokumen = docx.Document(os.path.join(FOLDER, 'perorangan.docx' if isi['jenis'] == 'perorangan' else 'badan.docx'))
     nilai, termin = nilai_isian(isi, nomor, master)
     tandai = None
@@ -289,6 +354,8 @@ def buat_docx(isi, nomor, master, pratinjau=False):
             a.append(run)
             return a
 
+    if master['rekening'].get('kode', 'JBV') != 'JBV':
+        pasang_kop(dokumen, master['perusahaan']['nama'].upper(), tandai)
     contoh = {}
     for tr in dokumen.tables[0]._tbl.findall(qn('w:tr')):
         teks = ''.join(t.text or '' for t in tr.iter(qn('w:t')))
@@ -304,9 +371,26 @@ def buat_docx(isi, nomor, master, pratinjau=False):
         tr.getparent().remove(tr)
     for p in list(dokumen.element.body.iter(qn('w:p'))):
         isi_paragraf(p, nilai, tandai)
+    tr = baris_akhir(pdf, dokumen.tables[0]._tbl) if pdf else None
+    if tr is not None:
+        pisah_akhir(dokumen, tr)
     berkas = io.BytesIO()
     dokumen.save(berkas)
     return berkas.getvalue()
+
+
+def hapus_paraf(pdf):
+    dokumen = pdfium.PdfDocument(pdf)
+    halaman = dokumen[len(dokumen) - 1]
+    for x in list(halaman.get_objects(max_depth=1)):
+        kiri, bawah, kanan, atas = x.get_bounds()
+        if atas < 68 and not (atas - bawah < 3 and kanan - kiri > 150):
+            halaman.remove_obj(x)
+    halaman.gen_content()
+    hasil = io.BytesIO()
+    dokumen.save(hasil)
+    dokumen.close()
+    return hasil.getvalue()
 
 
 _antre = threading.Semaphore(1)
@@ -336,7 +420,7 @@ def ke_pdf(data, masih=None):
             shutil.rmtree(profil, ignore_errors=True)
             raise RuntimeError(f"soffice {hasil.returncode}: {hasil.stderr.decode(errors='replace')[:400]}")
         with open(tujuan, 'rb') as f:
-            pdf = f.read()
+            pdf = hapus_paraf(f.read())
         log.info('pdf %d ms, %d KB', (time.monotonic() - mulai) * 1000, len(pdf) // 1024)
         return pdf
     finally:
