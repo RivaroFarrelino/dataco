@@ -200,7 +200,7 @@ def ambil(co_id):
     return r
 
 
-def simpan(r):
+def simpan(r, ganti_kode=False):
     isi = r['isi']
     pihak = f"{isi['jenis']}. {isi['perusahaan']}" if isi['jenis'] != 'perorangan' else isi['nama']
     nilai = dict(kunci=r['kunci'], no_co=isi['no_co'][:80], no_so=r['no_so'], pihak=pihak[:200], proyek=isi['proyek'][:255], nilai=isi['nilai'],
@@ -216,6 +216,7 @@ def simpan(r):
         db.jalan(f"UPDATE co SET {', '.join(f'{k} = %s' for k in nilai)} WHERE id = %s", *nilai.values(), r['id'])
     else:
         r['id'] = db.jalan(f"INSERT INTO co ({', '.join(nilai)}) VALUES ({', '.join(['%s'] * len(nilai))})", *nilai.values())
+    atur_nomor(r, not nilai['kurang'], ganti_kode)
     return r
 
 
@@ -225,10 +226,6 @@ def deret(r):
     return (tgl.year, tgl.month, kode) if tgl else None
 
 
-def terkunci(r):
-    return bool(r.get('spk_urut')) and (r['spk_tahun'], r['spk_bulan'], r['spk_kode']) == deret(r)
-
-
 def milik(r, d):
     n = db.satu('SELECT n.urut FROM nomor n LEFT JOIN co c ON c.spk_tahun = n.tahun AND c.spk_bulan = n.bulan AND c.spk_kode = n.kode AND c.spk_urut = n.urut '
                 'WHERE n.tahun = %s AND n.bulan = %s AND n.kode = %s AND n.kunci = %s AND (c.id IS NULL OR c.id = %s) ORDER BY n.urut DESC LIMIT 1', *d, r['kunci'], r['id'])
@@ -236,31 +233,44 @@ def milik(r, d):
 
 
 def nomor(r):
-    d = deret(r)
-    if not d:
+    if not r.get('spk_urut') or not r['isi'].get('tgl_spk'):
         return ''
-    urut = r['spk_urut'] if terkunci(r) else milik(r, d) or (
-        db.satu('SELECT MAX(urut) n FROM nomor WHERE tahun = %s AND bulan = %s AND kode = %s', *d)['n'] or 0) + 1
-    return spk.no_spk(urut, spk.tanggal(r['isi']['tgl_spk']), d[2])
+    return spk.no_spk(r['spk_urut'], dt.date(r['spk_tahun'], r['spk_bulan'], 1), r['spk_kode'])
 
 
 def tetapkan_nomor(r):
-    if terkunci(r):
+    if r.get('spk_urut'):
         return nomor(r)
     d = deret(r)
     for _ in range(12):
-        teks = nomor(r)
-        urut = int(teks.split('/')[0])
+        urut = milik(r, d)
         try:
-            if not milik(r, d):
+            if not urut:
+                terisi = {b['urut'] for b in db.semua('SELECT urut FROM nomor WHERE tahun = %s AND bulan = %s AND kode = %s FOR UPDATE', *d)}
+                urut = next(n for n in range(1, len(terisi) + 2) if n not in terisi)
                 db.jalan('INSERT INTO nomor (tahun, bulan, kode, urut, kunci) VALUES (%s, %s, %s, %s, %s)', *d, urut, r['kunci'])
-            db.jalan('UPDATE co SET spk_tahun = %s, spk_bulan = %s, spk_kode = %s, spk_urut = %s WHERE id = %s', *d, urut, r['id'])
+            db.jalan('UPDATE co SET spk_tahun = %s, spk_bulan = %s, spk_kode = %s, spk_urut = %s, diubah = diubah WHERE id = %s', *d, urut, r['id'])
             r.update(spk_tahun=d[0], spk_bulan=d[1], spk_kode=d[2], spk_urut=urut)
-            log.info('nomor %s untuk co %d', teks, r['id'])
-            return teks
+            log.info('nomor %s untuk co %d', nomor(r), r['id'])
+            return nomor(r)
         except pymysql.err.IntegrityError:
             continue
     raise Tolak('No. SPK belum bisa dibuat. Coba lagi.', 'no_spk')
+
+
+def lepas_nomor(r):
+    lama = r['spk_tahun'], r['spk_bulan'], r['spk_kode'], r['spk_urut']
+    db.jalan('UPDATE co SET spk_tahun = NULL, spk_bulan = NULL, spk_kode = NULL, spk_urut = NULL WHERE id = %s', r['id'])
+    db.jalan('DELETE FROM nomor WHERE tahun = %s AND bulan = %s AND kode = %s AND urut = %s AND dipakai = 0', *lama)
+    r.update(spk_tahun=None, spk_bulan=None, spk_kode=None, spk_urut=None)
+
+
+def atur_nomor(r, lengkap, ganti_kode=False):
+    d = deret(r)
+    if r.get('spk_urut') and d and ((r['spk_tahun'], r['spk_bulan']) != d[:2] or ganti_kode and r['spk_kode'] != d[2]):
+        lepas_nomor(r)
+    if lengkap and d:
+        tetapkan_nomor(r)
 
 
 def master_co(isi):
@@ -455,7 +465,7 @@ def periksa():
     if not db.satu("SELECT GET_LOCK('dataco-periksa', 0) k")['k']:
         return
     try:
-        for b in db.semua("SELECT id FROM co WHERE so IS NULL AND spk_urut IS NULL AND (no_co LIKE 'JBV/%%' OR no_so <> '') AND dibuat BETWEEN NOW() - INTERVAL 90 DAY AND NOW() - INTERVAL 2 MINUTE "
+        for b in db.semua("SELECT id FROM co WHERE so IS NULL AND NOT EXISTS (SELECT 1 FROM nomor n WHERE n.kunci = co.kunci AND n.dipakai = 1) AND (no_co LIKE 'JBV/%%' OR no_so <> '') AND dibuat BETWEEN NOW() - INTERVAL 90 DAY AND NOW() - INTERVAL 2 MINUTE "
                           'AND (pci_cek IS NULL OR pci_cek < NOW() - INTERVAL 3 HOUR) ORDER BY pci_cek LIMIT 10'):
             db.jalan('UPDATE co SET pci_cek = NOW(), diubah = diubah WHERE id = %s', b['id'])
             if gabung_bc(b['id'])[0]:
@@ -490,7 +500,7 @@ def pantau():
 
 def hitung_kurang():
     master = {}
-    for r in db.semua('SELECT id, isi, kurang FROM co'):
+    for r in db.semua('SELECT id, isi, kurang, spk_urut FROM co ORDER BY id'):
         isi = json.loads(r['isi'])
         kunci = tuple(isi.get(k) for k in ('penandatangan', 'rekening', 'sales'))
         if kunci not in master:
@@ -498,6 +508,9 @@ def hitung_kurang():
         kurang = ','.join(pembaca.kurang(isi, master[kunci]))
         if kurang != r['kurang']:
             db.jalan('UPDATE co SET kurang = %s, diubah = diubah WHERE id = %s', kurang, r['id'])
+        if not kurang and not r['spk_urut']:
+            with db.kunci(r['id']):
+                tetapkan_nomor(ambil(r['id']))
 
 
 @app.post('/api/co/<int:co_id>/so')
@@ -583,10 +596,7 @@ def ubah_isi(co_id):
         data = {k: v for k, v in db.master_satu('rekening', isi['rekening']).items() if k != 'id_master'}
         data['kedudukan'] = re.sub(r'\s+', ' ', str(masukan['kedudukan'] or '')).strip()[:400]
         db.jalan('UPDATE master SET data = %s WHERE id = %s', json.dumps(data, ensure_ascii=False), isi['rekening'])
-    d = deret(r)
-    if r['spk_urut'] and d and not terkunci(r):
-        r.update(spk_tahun=None, spk_bulan=None, spk_kode=None, spk_urut=None)
-    simpan(r)
+    simpan(r, ganti_kode='rekening' in masukan)
     return jsonify(tampil(r))
 
 
@@ -594,6 +604,7 @@ def ubah_isi(co_id):
 def hapus(co_id):
     r = ambil(co_id)
     db.jalan('DELETE FROM co WHERE id = %s', co_id)
+    db.jalan('DELETE FROM nomor WHERE kunci = %s AND dipakai = 0', r['kunci'])
     log.info('hapus co %d %s oleh %s', co_id, r['no_co'], g.user['username'])
     return jsonify(ok=True)
 
@@ -635,7 +646,9 @@ def unduh(co_id, jenis):
     if pembaca.kurang(r['isi'], master_co(r['isi'])):
         return redirect(url_for('editor', co_id=co_id))
     with db.kunci(co_id):
-        teks = tetapkan_nomor(ambil(co_id))
+        r = ambil(co_id)
+        teks = tetapkan_nomor(r)
+        db.jalan('UPDATE nomor SET dipakai = 1 WHERE tahun = %s AND bulan = %s AND kode = %s AND urut = %s', r['spk_tahun'], r['spk_bulan'], r['spk_kode'], r['spk_urut'])
     catat_jabatan(r['isi']['jabatan'])
     data = buat_pdf(r, teks, False) if jenis == 'pdf' else spk.buat_docx(r['isi'], teks, master_co(r['isi']), pdf=buat_pdf(r, teks, True))
     log.info('unduh %s %s oleh %s', teks, jenis, g.user['username'])
