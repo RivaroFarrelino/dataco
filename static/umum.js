@@ -160,12 +160,15 @@ if (cari) {
   let urut = 0;
   const muat = async () => {
     const nomor = ++urut;
-    const alamat = '/co' + (cari.cari.value.trim() ? '?cari=' + encodeURIComponent(cari.cari.value.trim()) : '');
+    const isi = new URLSearchParams({ status: $('hasil').dataset.status });
+    if (cari.cari.value.trim()) isi.set('cari', cari.cari.value.trim());
+    const alamat = '/co?' + isi;
     const r = await fetch(alamat).catch(() => null);
     if (!r?.ok || nomor !== urut) return;
     const baru = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('hasil');
     if (!baru) return location.reload();
     $('hasil').replaceChildren(...baru.childNodes);
+    $('hasil').dataset.status = baru.dataset.status;
     history.replaceState(null, '', alamat);
   };
   cari.oninput = () => { clearTimeout(jam); jam = setTimeout(muat, 250); };
