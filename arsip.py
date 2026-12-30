@@ -47,23 +47,24 @@ def putaran():
             if not c.fetchone()['k']:
                 return 5
             while gagal < 2:
-                lewati = [k for k, t in _tunda.items() if t > time.time()] or [0]
-                c.execute(f"SELECT b.co_id, b.nama, b.hash, b.data, c.no_so, c.no_co, c.pdf FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.drive_nama IS NULL AND c.no_co LIKE 'JBV/%%' "
-                          f"AND b.co_id NOT IN ({', '.join(['%s'] * len(lewati))}) ORDER BY b.co_id LIMIT 1", lewati)
+                lewati = [k for k, t in _tunda.items() if t > time.time()] or [(0, 0)]
+                c.execute("SELECT b.co_id, b.revisi, b.nama, b.hash, b.data, b.pdf, c.no_so, c.no_co, IF(b.revisi = (SELECT MIN(x.revisi) FROM berkas x WHERE x.co_id = b.co_id), c.no_co, b.no_co) AS nomor "
+                          "FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.drive_nama IS NULL AND c.no_co LIKE 'JBV/%%' "
+                          f"AND (b.co_id, b.revisi) NOT IN ({', '.join(['(%s, %s)'] * len(lewati))}) ORDER BY b.co_id, b.revisi LIMIT 1", [x for k in lewati for x in k])
                 b = c.fetchone()
                 if not b:
                     break
                 mulai = time.monotonic()
-                nama = co.nama_arsip(b['no_so'], b['no_co'], b['nama'], json.loads(b['pdf']) if b['pdf'] else {})
+                nama = co.nama_arsip(b['no_so'], b['nomor'], b['nama'], json.loads(b['pdf']) if b['pdf'] else {})
                 try:
                     drive = kirim(nama, b['hash'], b['data'])
-                    c.execute('UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive = %s, b.drive_nama = IF(c.no_so = %s AND c.no_co = %s, %s, NULL) WHERE b.co_id = %s AND b.hash = %s',
-                              (drive, b['no_so'], b['no_co'], nama, b['co_id'], b['hash']))
-                    _tunda.pop(b['co_id'], None)
+                    c.execute('UPDATE berkas b JOIN co c ON c.id = b.co_id SET b.drive = %s, b.drive_nama = IF(c.no_so = %s AND c.no_co = %s, %s, NULL) WHERE b.co_id = %s AND b.revisi = %s AND b.hash = %s',
+                              (drive, b['no_so'], b['no_co'], nama, b['co_id'], b['revisi'], b['hash']))
+                    _tunda.pop((b['co_id'], b['revisi']), None)
                     gagal = 0
                     log.info('drive co %d %s: %s, %d ms', b['co_id'], nama, drive, (time.monotonic() - mulai) * 1000)
                 except (requests.RequestException, ValueError, KeyError, ArsipGagal) as e:
-                    _tunda[b['co_id']] = time.time() + JEDA - 1
+                    _tunda[(b['co_id'], b['revisi'])] = time.time() + JEDA - 1
                     gagal += 1
                     log.error('drive co %d %s gagal: %s', b['co_id'], nama, e)
         return JEDA
