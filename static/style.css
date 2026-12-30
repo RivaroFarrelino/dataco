@@ -112,9 +112,10 @@ input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; 
 .kosong.tengah { display: grid; justify-items: center; gap: 22px; margin: auto; padding: 0; background: none; box-shadow: none; color: var(--ink); }
 
 .bagian { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.bagian button { flex: none; display: flex; align-items: center; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: none; color: var(--muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
-.bagian button:hover { color: var(--ink); }
-.bagian button[aria-current] { background: var(--paper); box-shadow: var(--angkat); color: var(--ink); }
+.bagian :is(button, a) { flex: none; display: flex; align-items: center; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: none; color: var(--muted); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.bagian :is(button, a):hover { color: var(--ink); }
+.bagian a span { margin-left: 8px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.bagian :is(button, a)[aria-current] { background: var(--paper); box-shadow: var(--angkat); color: var(--ink); }
 .bagian .kurang::after, .isian .kurang h2::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--kuning); vertical-align: 2px; }
 .lebar .bagian { margin: 0 0 14px; padding: 2px; }
 
@@ -170,7 +171,6 @@ input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; 
 .kolom.so .field { margin: 0; }
 .kolom.so .btn { height: 42px; border-radius: 21px; }
 .kolom.so .salah { grid-column: 1 / -1; margin-top: 6px; }
-.kolom.nama { grid-template-columns: 156px 1fr; }
 .tanggal input[name] { padding-right: 38px; }
 .tanggal .kalender { position: absolute; right: 4px; top: 29px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
 .tanggal .kalender:hover { background: var(--hover); color: var(--ink); }
@@ -305,7 +305,7 @@ dialog .aksi .bahaya:not(.utama) { margin-right: auto; margin-left: -12px; }
   .atas { flex-wrap: wrap; }
   .cari { order: 3; width: 100%; }
   .gerbang form { padding: 32px 24px; }
-  .kolom:not(.so, .nama) { grid-template-columns: 1fr; }
+  .kolom:not(.so) { grid-template-columns: 1fr; }
   .baris { grid-template-columns: 78px minmax(0, 1fr) 30px; }
   .baris output { grid-column: 2; grid-row: 2; color: var(--muted); text-align: left; }
   .baris .lain { grid-column: 1 / 4; }
@@ -314,6 +314,7 @@ dialog .aksi .bahaya:not(.utama) { margin-right: auto; margin-left: -12px; }
   .tabel tr:first-child { border: 0; }
   .tabel td { padding: 0; border: 0; text-align: left !important; }
   .tabel td:empty { display: none; }
+  .lengkapi::before { content: "Perlu diisi: "; color: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) {
   .proses::after, .tunggu i { animation-duration: 3s; }
