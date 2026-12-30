@@ -19,11 +19,12 @@ BULAN = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'mei': 5, 'may': 5, 'jun': 6, '
          'oct': 10, 'nov': 11, 'des': 12, 'dec': 12}
 BESAR = {'RT', 'RW', 'PT', 'CV', 'DKI', 'DIY', 'NTB', 'NTT', 'BSD', 'PIK', 'KM', 'HR', 'TB', 'UD', 'TBK', 'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII'}
 TERMIN_BC = {'DP30B': [30, 20, 50]}
-KOSONG = {'jenis': 'perorangan', 'perusahaan': '', 'sapaan': '', 'nama': '', 'jabatan': '', 'alamat': '', 'no_co': '', 'tgl_co': '', 'proyek': '',
-          'lokasi': '', 'nilai': None, 'termin': [], 'phone': '', 'fax': '', 'hp': '', 'email': '', 'up': ''}
-NAMA_FIELD = {'jenis': 'Jenis', 'perusahaan': 'Nama PT/CV', 'sapaan': 'Bapak/Ibu', 'nama': 'Nama', 'jabatan': 'Jabatan', 'alamat': 'Alamat',
+KOSONG = {'jenis': 'perorangan', 'perusahaan': '', 'nama': '', 'jabatan': '', 'alamat': '', 'no_co': '', 'tgl_co': '', 'proyek': '',
+          'lokasi': '', 'nilai': None, 'tgl_spk': '', 'termin': [], 'phone': '', 'fax': '', 'hp': '', 'email': '', 'up': ''}
+NAMA_FIELD = {'jenis': 'Jenis', 'perusahaan': 'Nama PT/CV', 'nama': 'Nama', 'jabatan': 'Jabatan', 'alamat': 'Alamat',
               'no_co': 'No. CO', 'tgl_co': 'Tanggal CO', 'proyek': 'Proyek', 'lokasi': 'Lokasi', 'nilai': 'Nilai kontrak', 'termin': 'Termin',
-              'phone': 'Phone', 'fax': 'Fax', 'hp': 'HP', 'email': 'Email', 'up': 'UP'}
+              'tgl_spk': 'Tanggal SPK', 'phone': 'Phone', 'fax': 'Fax', 'hp': 'HP', 'email': 'Email', 'up': 'UP',
+              'penandatangan': 'Penanda tangan', 'rekening': 'Rekening', 'sales': 'Sales', 'kedudukan': 'Alamat pihak kedua'}
 
 
 class TidakTerbaca(Exception):
@@ -152,6 +153,11 @@ def kunci(no_co, no_so=''):
     return f"SO:{no_so}" if no_so else (no_co or '').upper()
 
 
+def revisi(no_co):
+    m = re.search(r'/R\.?(\d+)$', no_co or '', re.I)
+    return int(m.group(1)) if m else 0
+
+
 def rapikan(teks, *contoh):
     teks = re.sub(r'\s+', ' ', teks or '').strip(' ,')
     if not teks or teks != teks.upper():
@@ -232,20 +238,19 @@ def usulan(pdf, so, kalimat):
     badan_pdf, bersih_pdf = pisah_badan(SAPAAN.sub('', pdf.get('customer') or ''))
     nama = rapikan(SAPAAN.sub('', bersih), pdf.get('customer')) or bersih_pdf
     u['jenis'] = badan or badan_pdf or 'perorangan'
-    sapaan = SAPAAN.match(pdf.get('customer') or '') or SAPAAN.match(nama_bc)
     if u['jenis'] == 'perorangan':
         u['nama'], u['jabatan'] = nama, 'Pemilik'
-        u['sapaan'] = ('Ibu.' if sapaan.group(1).lower() in ('ibu', 'mrs', 'ms') else 'Bpk.') if sapaan else ''
     else:
         u['perusahaan'], u['jabatan'] = nama, 'Direktur'
     u['alamat'] = rapikan(alamat_so(so), pdf.get('alamat')) or pdf.get('alamat') or ''
     luar = (so.get('External_Document_No') or '').strip().upper()
-    u['no_co'] = next((x for x in (pdf.get('no_co') or '', luar) if POLA_CO.match(x)), pdf.get('no_co') or luar)
+    u['no_co'] = next((x for x in (pdf.get('no_co') or '', luar) if POLA_CO.match(x) and (x != luar or not revisi(x))), pdf.get('no_co') or '')
     tgl = so.get('Document_Date') or ''
     u['tgl_co'] = pdf.get('tgl_co') or (tgl if tgl > '0001-01-01' else '')
     u['proyek'] = pdf.get('proyek') or ''
     u['lokasi'] = (pdf.get('lokasi') or '').rstrip('. ') or kota_so(so, pdf.get('alamat'))
-    u['nilai'] = pdf.get('nilai') or int(round(float(so.get('Contract_Amount') or 0))) or None
+    u['nilai'] = pdf.get('nilai') or None
+    u['tgl_spk'] = so.get('_pci') or ''
     u['termin'] = susun_termin(pdf.get('termin') or termin_bc(so.get('Payment_Terms_Code')), kalimat)
     u['phone'] = (so.get('Sell_to_Phone_No') or '').strip()
     u['hp'] = (so.get('SellToMobilePhoneNo') or '').strip()
@@ -282,7 +287,7 @@ def gabung(isi, dasar_lama, dasar_baru, jaga=False):
             continue
         if jaga and awal.get(k) and awal[k] != dasar_lama.get(k):
             continue
-        if k in ('nama', 'perusahaan', 'jabatan', 'sapaan') and dasar_baru['jenis'] != isi['jenis']:
+        if k in ('nama', 'perusahaan', 'jabatan') and dasar_baru['jenis'] != isi['jenis']:
             continue
         isi[k] = baru
         berubah.append(k)
@@ -290,7 +295,7 @@ def gabung(isi, dasar_lama, dasar_baru, jaga=False):
 
 
 def kurang(isi, master):
-    wajib = ['jenis', 'nama', 'sapaan', 'jabatan', 'alamat', 'no_co', 'tgl_co', 'proyek', 'lokasi', 'nilai', 'tgl_spk']
+    wajib = ['jenis', 'nama', 'jabatan', 'alamat', 'no_co', 'tgl_co', 'proyek', 'lokasi', 'nilai', 'tgl_spk']
     if isi['jenis'] != 'perorangan':
         wajib.insert(1, 'perusahaan')
     hasil = [k for k in wajib if not isi.get(k)]
@@ -305,14 +310,19 @@ def kurang(isi, master):
     return hasil
 
 
+def nama_kurang(daftar, isi):
+    badan = isi['jenis'] != 'perorangan'
+    return [f"Nama {(isi.get('jabatan') or 'direktur').lower()}" if k == 'nama' and badan else NAMA_FIELD.get(k, k) for k in daftar]
+
+
 def pilihan(isi, pdf, so):
     pdf, so, hasil = pdf or {}, so or {}, {}
     tgl = so.get('Document_Date') or ''
-    luar = (so.get('External_Document_No') or '').strip().upper()
     for k, daftar in {
-        'no_co': [('CO', pdf.get('no_co')), ('BC', luar if POLA_CO.match(luar) else '')],
+        'tgl_spk': [('PCI', so.get('_pci'))],
+        'no_co': [('CO', pdf.get('no_co'))],
         'tgl_co': [('CO', pdf['tgl_co'])] if pdf.get('tgl_co') and not pdf.get('scan') else [('CO', pdf.get('tgl_co')), ('BC', tgl if tgl > '0001-01-01' else '')],
-        'nilai': [('CO', pdf.get('nilai')), ('BC', int(round(float(so.get('Contract_Amount') or 0))))],
+        'nilai': [('CO', pdf.get('nilai'))],
         'lokasi': [('CO', (pdf.get('lokasi') or '').rstrip('. '))],
         'proyek': [('CO', pdf.get('proyek'))]
     }.items():
