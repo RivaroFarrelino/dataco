@@ -34,9 +34,9 @@ const tinggi = x => { x.style.height = 'auto'; x.style.height = x.scrollHeight +
 
 const pilihanMaster = () => {
   const teks = {
-    penandatangan: m => `${m.sapaan} ${m.nama}, ${m.jabatan}`,
+    penandatangan: m => `${m.nama}, ${m.jabatan}`,
     rekening: m => `${m.nama}, ${m.bank} ${m.nomor}`,
-    sales: m => `${m.sapaan} ${m.nama}`
+    sales: m => m.nama
   };
   for (const [nama, susun] of Object.entries(teks)) {
     kolom[nama].replaceChildren(
@@ -118,7 +118,7 @@ const gambarSaran = () => {
   form.querySelectorAll('.saran').forEach(x => x.remove());
   for (const [nama, daftar] of Object.entries(co.pilihan)) {
     for (const { asal, nilai } of daftar) {
-      const teks = nama === 'nilai' ? 'Rp ' + angka(nilai) : nama === 'tgl_co' ? hari(nilai) : nilai;
+      const teks = nama === 'nilai' ? 'Rp ' + angka(nilai) : nama === 'tgl_co' || nama === 'tgl_spk' ? hari(nilai) : nilai;
       wadah(nama)?.append(el('button', {
         type: 'button', className: 'saran', textContent: `${asal}: ${teks}`, title: teks,
         onclick: e => { e.preventDefault(); co.isi[nama] = nilai; isiForm([nama]); ubah({ [nama]: nilai }, 0); }
@@ -139,8 +139,6 @@ const gambarStatus = () => {
   $('kedudukan').firstElementChild.textContent = `Alamat ${master.rekening.find(m => m.id_master === co.isi.rekening)?.nama ?? 'pihak kedua'}`;
   if (document.activeElement !== kolom.kedudukan) { kolom.kedudukan.value = co.kedudukan; tinggi(kolom.kedudukan); }
   $('noSpk').textContent = co.no_spk;
-  $('salesJabatan').replaceChildren($('salesJabatan').firstElementChild, ...[...new Set(['Senior Sales', 'Sales', co.sales_jabatan])].map(v =>
-    el('label', {}, el('input', { type: 'radio', name: 'sales_jabatan', value: v, checked: v === co.sales_jabatan }), v)));
   document.querySelectorAll('.isian section').forEach((x, i) => {
     const ada = !!x.querySelector('.perlu') || (co.kurang.includes('termin') && x.contains($('termin')));
     x.classList.toggle('kurang', ada);
@@ -155,7 +153,7 @@ const isiForm = hanya => {
   for (const [nama, nilai] of Object.entries(co.isi)) {
     if (hanya && !hanya.includes(nama)) continue;
     const x = kolom[nama];
-    if (!x || ['penandatangan', 'rekening', 'sales', 'sales_jabatan'].includes(nama)) continue;
+    if (!x || ['penandatangan', 'rekening', 'sales'].includes(nama)) continue;
     if (x instanceof RadioNodeList) x.forEach(r => { r.checked = r.value === nilai; });
     else if (x !== document.activeElement || hanya) x.value = (tulis[nama] ?? (v => v ?? ''))(nilai) ?? '';
   }
@@ -323,6 +321,7 @@ const ambilSo = async () => {
     terima(h.co, true);
     kabar(h.berubah.length ? `Diperbarui: ${h.berubah.join(', ')}` : 'Data BC sudah sama');
     lihat();
+    cariBc();
   } catch (e) {
     tempat.append(el('span', { className: 'salah', role: 'alert', textContent: e.message }));
   } finally {
@@ -506,7 +505,6 @@ const cat = async (pdf, x, urut) => {
 
 const sorot = nama => {
   if (nama === 'jenis') nama = 'perusahaan';
-  if (nama === 'sales_jabatan') nama = 'sales';
   aktif = nama;
   lembar.querySelectorAll('.titik').forEach(x => x.classList.toggle('aktif', x.dataset.nama === nama));
   if (!layar.offsetParent) return;
@@ -530,10 +528,10 @@ const tuju = nama => {
 };
 
 const cariBc = async () => {
-  if (co.bc || !(co.no_so || co.isi.no_co)) return;
+  if (co.bc && (co.pci || !co.no_so) || !(co.no_so || co.isi.no_co)) return;
   $('status').textContent = 'Mengambil data BC';
   try {
-    const h = await api('POST', `/api/co/${co.id}/bc`);
+    const h = co.bc ? {} : await api('POST', `/api/co/${co.id}/bc`);
     if (h.co) {
       const termin = JSON.stringify(co.isi.termin);
       master.sales = h.sales;
@@ -543,6 +541,12 @@ const cariBc = async () => {
       if (JSON.stringify(co.isi.termin) !== termin && !$('termin').contains(document.activeElement)) gambarTermin();
       if (h.berubah.length) kabar(`Diperbarui: ${h.berubah.join(', ')}`);
       lihat();
+    }
+    const p = co.bc && !co.pci ? await api('POST', `/api/co/${co.id}/pci`) : {};
+    if (p.co) {
+      const tadi = co.isi.tgl_spk;
+      terima(p.co);
+      if (co.isi.tgl_spk !== tadi) lihat();
     }
   } catch (e) {
     kabar(e.message);
