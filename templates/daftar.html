@@ -7,17 +7,21 @@
     <form id="cari" class="cari" role="search"><input type="search" name="cari" value="{{ cari }}" placeholder="Cari CO, SO, customer, proyek" aria-label="Cari CO" autocomplete="off"></form>
     <button type="button" class="btn utama" id="pilih">Upload CO</button>
   </div>
-  <div id="hasil">
+  <div id="hasil" data-status="{{ status }}">
+  <nav class="bagian" aria-label="Status">
+    {% for k, n in jumlah.items() %}<a href="{{ url_for('daftar', status=k, cari=cari or None) }}"{% if k == status %} aria-current="true"{% endif %}>{{ k | capitalize }}<span>{{ angka(n) }}</span></a>{% endfor %}
+  </nav>
   {% if baris %}
     <div class="kotak tabelan"><table class="tabel">
-      <thead><tr><th>No. CO</th><th>Customer</th><th>Proyek</th><th>No. SPK</th><th class="kanan">Nilai kontrak</th><th>Diubah</th></tr></thead>
+      <thead><tr><th>No. CO</th><th>Customer</th><th>Proyek</th><th>{{ 'No. SPK' if status == 'ready' else 'Perlu diisi' }}</th><th class="kanan">Nilai kontrak</th><th>Diubah</th></tr></thead>
       <tbody>
       {% for b in baris %}
         <tr data-ke="/co/{{ b.id }}">
           <td><a href="/co/{{ b.id }}">{{ b.no_co or 'Tanpa nomor' }}</a>{% if b.no_so %}<small>{{ b.no_so }}</small>{% endif %}</td>
           <td>{{ b.pihak }}</td>
           <td>{{ b.proyek }}</td>
-          <td class="rapat">{{ b.spk }}</td>
+          {% if status == 'ready' %}<td class="rapat">{{ b.spk }}</td>{% else %}<td class="lengkapi">{{ b.perlu }}</td>{% endif %}
+
           <td class="kanan rapat">{% if b.nilai %}Rp {{ angka(b.nilai) }}{% endif %}</td>
           <td class="rapat redup">{{ b.diubah | waktu }}</td>
         </tr>
@@ -26,12 +30,12 @@
     </table></div>
     {% if hal > 1 or lanjut %}
     <div class="pindah">
-      {% if hal > 1 %}<a class="btn" href="{{ url_for('daftar', cari=cari or None, hal=hal - 1) }}">Sebelumnya</a>{% endif %}
-      {% if lanjut %}<a class="btn" href="{{ url_for('daftar', cari=cari or None, hal=hal + 1) }}">Berikutnya</a>{% endif %}
+      {% if hal > 1 %}<a class="btn" href="{{ url_for('daftar', status=status, cari=cari or None, hal=hal - 1) }}">Sebelumnya</a>{% endif %}
+      {% if lanjut %}<a class="btn" href="{{ url_for('daftar', status=status, cari=cari or None, hal=hal + 1) }}">Berikutnya</a>{% endif %}
     </div>
     {% endif %}
   {% else %}
-    <p class="kosong">{{ 'CO tidak ditemukan' if cari else 'Belum ada CO' }}</p>
+    <p class="kosong">{{ 'CO tidak ditemukan' if cari else 'Belum ada CO ' ~ status if jumlah.pending or jumlah.ready else 'Belum ada CO' }}</p>
   {% endif %}
   </div>
 </main>
