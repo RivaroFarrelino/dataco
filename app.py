@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import tempfile
+import threading
 import time
 from functools import wraps
 from io import BytesIO
@@ -37,32 +38,29 @@ app.teardown_appcontext(db.tutup)
 if not os.environ.get('SECRET_KEY'):
     log.error('SECRET_KEY kosong, user harus login ulang tiap restart')
 
-WIB = dt.timezone(dt.timedelta(hours=7))
 FOLDER_PDF = os.path.join(tempfile.gettempdir(), 'dataco-pdf')
 os.makedirs(FOLDER_PDF, exist_ok=True)
 VERSI = hashlib.sha1(b''.join(open(f, 'rb').read() for f in sorted(
     glob.glob(os.path.join(app.root_path, 'static', '*.*')) + glob.glob(os.path.join(app.root_path, 'dokumen', '*.docx')) + [spk.__file__]))).hexdigest()[:10]
 PER_HALAMAN = 50
+JEDA_PCI = int(os.environ.get('PCI_JEDA') or 600)
 TEKS = ('perusahaan', 'nama', 'jabatan', 'alamat', 'no_co', 'proyek', 'lokasi', 'phone', 'fax', 'hp', 'email', 'up')
 MASTER = {
-    'penandatangan': (('sapaan', 'nama', 'jabatan'), ('nama', 'jabatan')),
+    'penandatangan': (('nama', 'jabatan'), ('nama', 'jabatan')),
     'rekening': (('kode', 'nama', 'perusahaan', 'nomor', 'bank', 'cabang', 'kedudukan', 'alamat', 'phone', 'fax', 'email'), ('kode', 'nama', 'nomor', 'bank', 'cabang')),
-    'sales': (('sapaan', 'nama', 'jabatan', 'kode'), ('nama',)),
+    'sales': (('nama', 'kode'), ('nama',)),
     'jabatan': (('nama', 'en'), ('nama',)),
     'pola': (('nama',), ('nama',)),
     'termin': (('nama', 'kata', 'id', 'en', 'dp'), ('nama', 'id', 'en'))
 }
 gagal_masuk = {}
+_isyarat = threading.Event()
 
 
 class Tolak(Exception):
     def __init__(self, pesan, field='', kode=400):
         super().__init__(pesan)
         self.pesan, self.field, self.kode = pesan, field, kode
-
-
-def hari_ini():
-    return dt.datetime.now(WIB).date()
 
 
 @app.before_request
@@ -178,11 +176,19 @@ def daftar():
     for kata in cari.split()[:6]:
         syarat += " AND CONCAT_WS(' ', no_co, no_so, pihak, proyek, IF(spk_urut IS NULL, '', CONCAT(LPAD(spk_urut, 3, '0'), '/', spk_kode, '/SPK/A'))) LIKE %s"
         nilai.append('%' + re.sub(r'([%_\\])', r'\\\1', kata) + '%')
-    baris = db.semua(f'SELECT id, no_co, no_so, pihak, proyek, nilai, spk_tahun, spk_bulan, spk_kode, spk_urut, diubah FROM co WHERE 1 = 1{syarat} ORDER BY diubah DESC, id DESC LIMIT %s OFFSET %s',
+    n = db.satu(f"SELECT COUNT(*) semua, COALESCE(SUM(kurang = ''), 0) ready FROM co WHERE 1 = 1{syarat}", *nilai)
+    jumlah = {'pending': int(n['semua'] - n['ready']), 'ready': int(n['ready'])}
+    status = request.args.get('status')
+    if status not in jumlah or (cari and not jumlah[status]):
+        status = 'pending' if jumlah['pending'] else 'ready'
+    pilah = "kurang = ''" if status == 'ready' else "(kurang IS NULL OR kurang <> '')"
+    baris = db.semua('SELECT id, no_co, no_so, pihak, proyek, nilai, kurang, isi, spk_tahun, spk_bulan, spk_kode, spk_urut, diubah FROM co '
+                     f'WHERE {pilah}{syarat} ORDER BY diubah DESC, id DESC LIMIT %s OFFSET %s',
                      *nilai, PER_HALAMAN + 1, (hal - 1) * PER_HALAMAN)
     for b in baris:
         b['spk'] = spk.no_spk(b['spk_urut'], dt.date(b['spk_tahun'], b['spk_bulan'], 1), b['spk_kode']) if b['spk_urut'] else ''
-    return render_template('daftar.html', halaman='daftar', baris=baris[:PER_HALAMAN], cari=cari, hal=hal, lanjut=len(baris) > PER_HALAMAN)
+        b['perlu'] = ', '.join(pembaca.nama_kurang([k for k in (b['kurang'] or '').split(',') if k], json.loads(b.pop('isi'))))
+    return render_template('daftar.html', halaman='daftar', baris=baris[:PER_HALAMAN], cari=cari, hal=hal, lanjut=len(baris) > PER_HALAMAN, status=status, jumlah=jumlah)
 
 
 def ambil(co_id):
@@ -198,6 +204,7 @@ def simpan(r):
     isi = r['isi']
     pihak = f"{isi['jenis']}. {isi['perusahaan']}" if isi['jenis'] != 'perorangan' else isi['nama']
     nilai = dict(kunci=r['kunci'], no_co=isi['no_co'][:80], no_so=r['no_so'], pihak=pihak[:200], proyek=isi['proyek'][:255], nilai=isi['nilai'],
+                 kurang=','.join(pembaca.kurang(isi, master_co(isi))),
                  isi=json.dumps(isi, ensure_ascii=False), dasar=json.dumps(r['dasar'], ensure_ascii=False),
                  pdf=json.dumps(r['pdf'], ensure_ascii=False) if r['pdf'] else None, so=json.dumps(r['so'], ensure_ascii=False) if r['so'] else None,
                  spk_tahun=r.get('spk_tahun'), spk_bulan=r.get('spk_bulan'), spk_kode=r.get('spk_kode'), spk_urut=r.get('spk_urut'), diubah_oleh=g.user['nama'])
@@ -262,8 +269,6 @@ def master_co(isi):
     utama = next((m for m in db.master('rekening') if m['utama']), {})
     hasil['perusahaan'] = {'nama': rek.get('perusahaan') or pembaca.rapikan(rek.get('nama', '')),
                            **{k: rek.get(k) or utama.get(k, '') for k in ('kedudukan', 'alamat', 'phone', 'fax', 'email')}}
-    if hasil['sales']:
-        hasil['sales']['jabatan'] = isi.get('sales_jabatan') or hasil['sales'].get('jabatan') or 'Senior Sales'
     hasil['jabatan'] = {m['nama'].lower(): m['en'] for m in db.master('jabatan') if m.get('en')}
     return hasil
 
@@ -271,7 +276,8 @@ def master_co(isi):
 def tampil(r):
     isi = r['isi']
     master = master_co(isi)
-    return {'id': r['id'], 'no_so': r['no_so'], 'isi': isi, 'no_spk': nomor(r), 'sales_jabatan': master['sales'].get('jabatan') or 'Senior Sales', 'kedudukan': master['perusahaan']['kedudukan'], 'bc': bool(r['so']) and not r['so'].get('_ulang'), 'kurang': pembaca.kurang(isi, master),
+    return {'id': r['id'], 'no_so': r['no_so'], 'isi': isi, 'no_spk': nomor(r), 'kedudukan': master['perusahaan']['kedudukan'],
+            'bc': bool(r['so']) and not r['so'].get('_ulang'), 'pci': bool((r['so'] or {}).get('_pci')), 'kurang': pembaca.kurang(isi, master),
             'pilihan': pembaca.pilihan(isi, r['pdf'], r['so'])}
 
 
@@ -292,7 +298,7 @@ def id_sales(so, pdf):
     if not nama or len(nama) > 60:
         return None
     return db.jalan("INSERT INTO master (jenis, data) VALUES ('sales', %s)",
-                    json.dumps({'kode': kode, 'sapaan': 'Bpk.', 'nama': nama, 'jabatan': 'Senior Sales'}, ensure_ascii=False))
+                    json.dumps({'kode': kode, 'nama': nama}, ensure_ascii=False))
 
 
 def cari_so(no_so, no_co):
@@ -315,7 +321,12 @@ def masukkan(pdf, so, no_so='', r=None, jaga=False):
         lama = db.satu('SELECT id FROM co WHERE kunci = %s', kunci) if kunci else None
         r = ambil(lama['id']) if lama else None
     if r:
-        pdf, so = pdf or r['pdf'], so or r['so']
+        pdf, lama = pdf or r['pdf'], r['so'] or {}
+        if so and so['No'] == lama.get('No') and lama.get('_pci'):
+            so['_pci'] = lama['_pci']
+        elif so and lama and r['isi'].get('tgl_spk') == lama.get('_pci'):
+            r['isi']['tgl_spk'] = ''
+        so = so or r['so']
         dasar = pembaca.usulan(pdf, so, db.master('termin'))
         r['isi'], berubah = pembaca.gabung(r['isi'], r['dasar'], dasar, jaga)
         sales = id_sales(so, pdf)
@@ -328,13 +339,13 @@ def masukkan(pdf, so, no_so='', r=None, jaga=False):
         simpan(r)
         return r, [pembaca.NAMA_FIELD[k] for k in berubah], False
     utama = {k: next((m['id_master'] for m in db.master(k) if m['utama']), None) for k in ('penandatangan', 'rekening')}
-    isi = {**dasar, 'tgl_spk': hari_ini().isoformat(), **utama, 'sales': id_sales(so, pdf)}
+    isi = {**dasar, **utama, 'sales': id_sales(so, pdf)}
     r = {'kunci': kunci or f'FILE:{os.urandom(8).hex()}', 'no_so': (so or {}).get('No') or no_so, 'isi': isi, 'dasar': dasar, 'pdf': pdf, 'so': so}
     return simpan(r), [], True
 
 
 def baca_scan(data, cap, pdf):
-    lama = db.satu('SELECT c.pdf FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.hash = %s LIMIT 1', cap)
+    lama = db.satu('SELECT pdf FROM berkas WHERE hash = %s LIMIT 1', cap)
     lama = json.loads(lama['pdf']) if lama and lama['pdf'] else {}
     if lama.get('scan'):
         return lama, ''
@@ -371,38 +382,122 @@ def unggah():
     with db.kunci('unggah'), db.sekaligus():
         r, berubah, baru = catat_unggah(pdf, no_so, cap, nama, data)
     arsip.colek()
+    if berubah is None:
+        berubah, pesan = [], f"R.{pembaca.revisi(pdf['no_co']):02d} diarsipkan, SPK tetap ikut CO pertama"
     return jsonify(id=r['id'], no_co=r['isi']['no_co'] or nama, baru=baru, berubah=berubah, pesan=pesan)
 
 
 def catat_unggah(pdf, no_so, cap, nama, data):
-    lama = db.satu("SELECT c.id FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.hash = %s AND c.kunci LIKE 'FILE:%%' LIMIT 1", cap)
-    if lama and pdf['no_co'] and db.satu('SELECT id FROM co WHERE kunci = %s', pembaca.kunci(pdf['no_co'])):
-        lama = None
-    r, berubah, baru = masukkan(pdf, None, no_so, ambil(lama['id']) if lama else None)
-    if r['so']:
-        r['so']['_ulang'] = True
-        simpan(r)
-    db.jalan('INSERT INTO berkas (co_id, nama, hash, data) VALUES (%s, %s, %s, %s) ON DUPLICATE KEY UPDATE '
-             'drive = IF(hash = VALUES(hash), drive, NULL), drive_nama = NULL, nama = VALUES(nama), hash = VALUES(hash), data = VALUES(data), diunggah = NOW()', r['id'], nama, cap, data)
+    revisi, kunci = pembaca.revisi(pdf['no_co']), pembaca.kunci(pdf['no_co'], no_so)
+    ada = db.satu('SELECT id, pdf FROM co WHERE kunci = %s', kunci) if kunci else None
+    if ada and ada['pdf'] and revisi > pembaca.revisi(json.loads(ada['pdf'])['no_co']):
+        r, berubah, baru = ambil(ada['id']), None, False
+    else:
+        lama = None if ada else db.satu("SELECT c.id FROM berkas b JOIN co c ON c.id = b.co_id WHERE b.hash = %s AND c.kunci LIKE 'FILE:%%' LIMIT 1", cap)
+        r, berubah, baru = masukkan(pdf, None, no_so, ambil(lama['id']) if lama else None)
+        if r['so']:
+            r['so']['_ulang'] = True
+            simpan(r)
+    db.jalan('UPDATE berkas SET drive_nama = NULL WHERE co_id = %s', r['id'])
+    db.jalan('INSERT INTO berkas (co_id, revisi, no_co, nama, hash, data, pdf) VALUES (%s, %s, %s, %s, %s, %s, %s) ON DUPLICATE KEY UPDATE drive = IF(hash = VALUES(hash), drive, NULL), '
+             'no_co = VALUES(no_co), nama = VALUES(nama), hash = VALUES(hash), data = VALUES(data), pdf = VALUES(pdf), diunggah = NOW()',
+             r['id'], revisi, pdf['no_co'][:80], nama, cap, data, json.dumps(pdf, ensure_ascii=False))
     return r, berubah, baru
 
 
-@app.post('/api/co/<int:co_id>/bc')
-def ambil_bc(co_id):
+def gabung_bc(co_id):
     r = ambil(co_id)
     if r['so'] and not r['so'].get('_ulang'):
-        return jsonify(co=None)
-    try:
-        so = cari_so(r['no_so'], r['isi']['no_co'])
-    except bc.BcGagal:
-        raise Tolak('Data BC belum terambil', kode=502) from None
+        return None, []
+    so = cari_so(r['no_so'], r['isi']['no_co'])
     if not so:
-        return jsonify(co=None)
+        return None, []
     with db.kunci(co_id):
         r = ambil(co_id)
         pertama = not r['so']
         r, berubah, _ = masukkan(None, so, '', r, jaga=pertama)
-        return jsonify(co=tampil(r), sales=db.master('sales'), berubah=[] if pertama else berubah)
+    _isyarat.set()
+    return r, [] if pertama else berubah
+
+
+def gabung_pci(co_id, tanggal):
+    with db.kunci(co_id):
+        r = ambil(co_id)
+        if not r['so'] or r['so'].get('_pci') == tanggal:
+            return r
+        r['so']['_pci'] = tanggal
+        return masukkan(None, None, '', r, jaga=True)[0]
+
+
+@app.post('/api/co/<int:co_id>/bc')
+def ambil_bc(co_id):
+    try:
+        r, berubah = gabung_bc(co_id)
+    except bc.BcGagal:
+        raise Tolak('Data BC belum terambil', kode=502) from None
+    return jsonify(co=tampil(r), sales=db.master('sales'), berubah=berubah) if r else jsonify(co=None)
+
+
+@app.post('/api/co/<int:co_id>/pci')
+def ambil_pci(co_id):
+    r = ambil(co_id)
+    if not r['so'] or r['so'].get('_pci'):
+        return jsonify(co=None)
+    try:
+        tanggal = bc.cari_pci([r['no_so']]).get(r['no_so'])
+    except bc.BcGagal:
+        raise Tolak('Tanggal PCI belum terambil', kode=502) from None
+    db.jalan('UPDATE co SET pci_cek = NOW(), diubah = diubah WHERE id = %s', co_id)
+    return jsonify(co=tampil(gabung_pci(co_id, tanggal)) if tanggal else None)
+
+
+def periksa():
+    if not db.satu("SELECT GET_LOCK('dataco-periksa', 0) k")['k']:
+        return
+    try:
+        for b in db.semua("SELECT id FROM co WHERE so IS NULL AND spk_urut IS NULL AND (no_co LIKE 'JBV/%%' OR no_so <> '') AND dibuat BETWEEN NOW() - INTERVAL 90 DAY AND NOW() - INTERVAL 2 MINUTE "
+                          'AND (pci_cek IS NULL OR pci_cek < NOW() - INTERVAL 3 HOUR) ORDER BY pci_cek LIMIT 10'):
+            db.jalan('UPDATE co SET pci_cek = NOW(), diubah = diubah WHERE id = %s', b['id'])
+            if gabung_bc(b['id'])[0]:
+                db.jalan('UPDATE co SET pci_cek = NULL, diubah = diubah WHERE id = %s', b['id'])
+        for _ in range(20):
+            daftar = db.semua("SELECT id, no_so FROM co WHERE so IS NOT NULL AND no_so <> '' AND FIND_IN_SET('tgl_spk', kurang) AND (pci_cek IS NULL OR pci_cek < NOW() - INTERVAL 1 HOUR) ORDER BY pci_cek LIMIT 10")
+            if not daftar:
+                break
+            db.jalan(f"UPDATE co SET pci_cek = NOW(), diubah = diubah WHERE id IN ({', '.join(['%s'] * len(daftar))})", *[b['id'] for b in daftar])
+            hasil = bc.cari_pci([b['no_so'] for b in daftar])
+            for b in daftar:
+                if hasil.get(b['no_so']):
+                    gabung_pci(b['id'], hasil[b['no_so']])
+    except bc.BcGagal as e:
+        log.error('periksa berhenti sementara: %s', e)
+    finally:
+        db.satu("SELECT RELEASE_LOCK('dataco-periksa') k")
+
+
+def pantau():
+    while True:
+        _isyarat.wait(JEDA_PCI)
+        _isyarat.clear()
+        try:
+            with app.app_context():
+                g.user = {'nama': 'Sistem'}
+                periksa()
+        except Exception:
+            log.exception('pantau PCI berhenti sementara')
+        time.sleep(5)
+
+
+def hitung_kurang():
+    master = {}
+    for r in db.semua('SELECT id, isi, kurang FROM co'):
+        isi = json.loads(r['isi'])
+        kunci = tuple(isi.get(k) for k in ('penandatangan', 'rekening', 'sales'))
+        if kunci not in master:
+            master[kunci] = master_co(isi)
+        kurang = ','.join(pembaca.kurang(isi, master[kunci]))
+        if kurang != r['kurang']:
+            db.jalan('UPDATE co SET kurang = %s, diubah = diubah WHERE id = %s', kurang, r['id'])
 
 
 @app.post('/api/co/<int:co_id>/so')
@@ -428,7 +523,7 @@ def editor(co_id):
     for k, daftar in pilih.items():
         aktif = {m['id_master'] for m in db.master(k)}
         pilih[k] = [m for m in daftar if m['id_master'] in aktif or m['id_master'] == r['isi'].get(k)]
-    berkas = db.satu('SELECT nama FROM berkas WHERE co_id = %s', co_id)
+    berkas = db.satu('SELECT nama FROM berkas WHERE co_id = %s ORDER BY revisi LIMIT 1', co_id)
     return render_template('co.html', halaman='daftar', data=tampil(r), master={**pilih, 'termin': db.master('termin'), 'jabatan': db.master('jabatan'), 'pola': daftar_pola()}, berkas=berkas)
 
 
@@ -471,8 +566,6 @@ def ubah_isi(co_id):
     for k, v in masukan.items():
         if k in TEKS:
             isi[k] = re.sub(r'\s+', ' ', str(v or '')).strip()[:500]
-        elif k == 'sapaan' and v in ('Bpk.', 'Ibu.'):
-            isi[k] = v
         elif k in ('tgl_co', 'tgl_spk'):
             isi[k] = v if spk.tanggal(str(v or '')) else ''
         elif k == 'nilai':
@@ -482,10 +575,6 @@ def ubah_isi(co_id):
             isi[k] = bersih_termin(v)
         elif k in ('penandatangan', 'rekening', 'sales'):
             isi[k] = v if isinstance(v, int) and db.master_satu(k, v) else isi.get(k)
-            if k == 'sales' and 'sales_jabatan' not in masukan:
-                isi.pop('sales_jabatan', None)
-        elif k == 'sales_jabatan':
-            isi[k] = str(v or '').strip()[:80]
     if 'no_co' in masukan and pembaca.POLA_CO.match(isi['no_co']):
         kunci = pembaca.kunci(isi['no_co'])
         if not db.satu('SELECT id FROM co WHERE kunci = %s', kunci):
@@ -548,14 +637,14 @@ def unduh(co_id, jenis):
     with db.kunci(co_id):
         teks = tetapkan_nomor(ambil(co_id))
     catat_jabatan(r['isi']['jabatan'])
-    data = buat_pdf(r, teks, False) if jenis == 'pdf' else spk.buat_docx(r['isi'], teks, master_co(r['isi']))
+    data = buat_pdf(r, teks, False) if jenis == 'pdf' else spk.buat_docx(r['isi'], teks, master_co(r['isi']), pdf=buat_pdf(r, teks, True))
     log.info('unduh %s %s oleh %s', teks, jenis, g.user['username'])
     return send_file(BytesIO(data), as_attachment=True, download_name=f"{spk.nama_file(teks, r['isi'])}.{jenis}", max_age=0)
 
 
 @app.get('/co/<int:co_id>/berkas')
 def lihat_berkas(co_id):
-    b = db.satu('SELECT nama, data FROM berkas WHERE co_id = %s', co_id)
+    b = db.satu('SELECT nama, data FROM berkas WHERE co_id = %s ORDER BY revisi LIMIT 1', co_id)
     if not b:
         abort(404)
     return send_file(BytesIO(b['data']), mimetype='application/pdf', download_name=b['nama'], max_age=0)
@@ -584,8 +673,6 @@ def simpan_master(jenis):
     for k in wajib:
         if not data[k]:
             raise Tolak('Wajib diisi', k)
-    if 'sapaan' in data and data['sapaan'] not in ('Bpk.', 'Ibu.'):
-        data['sapaan'] = 'Bpk.'
     if 'kode' in data:
         data['kode'] = data['kode'].upper()
     if jenis == 'jabatan' and not data['en']:
@@ -609,6 +696,8 @@ def simpan_master(jenis):
         id_master = db.jalan('INSERT INTO master (jenis, data) VALUES (%s, %s)', jenis, teks)
     if masukan.get('utama'):
         db.jalan('UPDATE master SET utama = (id = %s) WHERE jenis = %s', id_master, jenis)
+    if jenis == 'rekening':
+        hitung_kurang()
     return jsonify(isi_master())
 
 
@@ -669,4 +758,14 @@ def sandi_sendiri():
 
 
 db.siapkan()
+with app.app_context():
+    try:
+        hitung_kurang()
+    except pymysql.err.MySQLError as e:
+        log.error('status CO belum dihitung: %s', e)
 arsip.mulai()
+if bc.ALAMAT_PCI:
+    _isyarat.set()
+    threading.Thread(target=pantau, name='pantau', daemon=True).start()
+else:
+    log.error('PCI_WEBHOOK_URL kosong, tanggal PCI tidak dicek')
